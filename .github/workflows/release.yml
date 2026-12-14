@@ -82,23 +82,34 @@ jobs:
           cargo build --release
       - name: Self-test release binary
         working-directory: apppc-rs/src-tauri
-        run: .\target\release\nihongo-desktop.exe --self-test
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\selftest.txt"
+          $p = Start-Process -FilePath ".\target\release\nihongo-desktop.exe" -ArgumentList @("--self-test", "--self-test-out", $out) -Wait -PassThru -NoNewWindow
+          if (Test-Path $out) { Get-Content $out; Remove-Item -Force $out }
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
       - name: Stage Windows binary
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item "apppc-rs\src-tauri\target\release\nihongo-desktop.exe" "dist\KotoJP-windows-x64.exe"
       - name: Sign & verify Windows executable (when configured)
-        if: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 != '' }}
         shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
-          $pfxPath = "$env:RUNNER_TEMP\codesign.pfx"
-          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String("${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}"))
-          powershell -ExecutionPolicy Bypass -File .\scripts\sign-windows.ps1 `
-            -TargetExe "dist\KotoJP-windows-x64.exe" `
-            -PfxPath $pfxPath `
-            -PfxPassword "${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}"
-          Remove-Item -Force $pfxPath
+          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64)) {
+            $pfxPath = "$env:RUNNER_TEMP\codesign.pfx"
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64.Trim()))
+            powershell -ExecutionPolicy Bypass -File .\scripts\sign-windows.ps1 `
+              -TargetExe "dist\KotoJP-windows-x64.exe" `
+              -PfxPath $pfxPath `
+              -PfxPassword $env:WINDOWS_CERTIFICATE_PASSWORD
+            Remove-Item -Force $pfxPath
+          } else {
+            Write-Host "Skipping Windows Authenticode signing (WINDOWS_CERTIFICATE_BASE64 not configured)."
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: kotojp-windows-x64
@@ -118,10 +129,15 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
       - name: Decode Android release keystore
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          mkdir -p appandroid-kt/keystore
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > appandroid-kt/keystore/kotojp-release.jks
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            mkdir -p appandroid-kt/keystore
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > appandroid-kt/keystore/kotojp-release.jks
+          else
+            echo "Skipping keystore decode (ANDROID_KEYSTORE_BASE64 not configured)."
+          fi
       - name: Test & assemble signed release APK and AAB
         working-directory: appandroid-kt
         env:
@@ -133,12 +149,18 @@ jobs:
           chmod +x gradlew
           ./gradlew testReleaseUnitTest assembleRelease bundleRelease --no-daemon
       - name: Verify APK signature & stage artifacts
+        env:
+          HAS_ANDROID_KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         run: |
           mkdir -p dist
           APK_PATH="appandroid-kt/app/build/outputs/apk/release/app-release.apk"
           AAB_PATH="appandroid-kt/app/build/outputs/bundle/release/app-release.aab"
-          if [ "${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}" = "true" ]; then
+          if [ "$HAS_ANDROID_KS" = "true" ]; then
             APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner | sort -V | tail -n 1)
+            if [ -z "$APKSIGNER" ]; then
+              echo "ERROR: apksigner not found under Android SDK build-tools."
+              exit 1
+            fi
             "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
           fi
           cp "$APK_PATH" dist/KotoJP-android.apk
@@ -181,27 +203,34 @@ jobs:
           pathlib.Path("release-notes.md").write_text(notes + "\n", encoding="utf-8")
           EOF
       - name: Sign release manifest & SHA256SUMS (when UPDATE_SIGNING_PRIVATE_KEY is configured)
-        if: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY != '' }}
         env:
           UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
         run: |
-          python scripts/sign-release-manifest.py sign \
-            --repo "${{ github.repository }}" \
-            --version "${{ needs.validate-release.outputs.version }}" \
-            --tag "${{ needs.validate-release.outputs.tag }}" \
-            --android-version-code "${{ needs.validate-release.outputs.android_code }}" \
-            --windows-file release-dist/KotoJP-windows-x64.exe \
-            --android-file release-dist/KotoJP-android.apk \
-            --release-notes-file release-notes.md \
-            --out-dir release-dist
-          python scripts/sign-release-manifest.py verify \
-            --manifest release-dist/manifest.json \
-            --sig release-dist/manifest.json.sig \
-            --config release.config.json
-          python scripts/sign-release-manifest.py verify \
-            --manifest release-dist/SHA256SUMS.txt \
-            --sig release-dist/SHA256SUMS.txt.sig \
-            --config release.config.json
+          if [ -n "$UPDATE_SIGNING_PRIVATE_KEY" ]; then
+            python scripts/sign-release-manifest.py sign \
+              --repo "${{ github.repository }}" \
+              --version "${{ needs.validate-release.outputs.version }}" \
+              --tag "${{ needs.validate-release.outputs.tag }}" \
+              --android-version-code "${{ needs.validate-release.outputs.android_code }}" \
+              --windows-file release-dist/KotoJP-windows-x64.exe \
+              --android-file release-dist/KotoJP-android.apk \
+              --release-notes-file release-notes.md \
+              --out-dir release-dist
+            python scripts/sign-release-manifest.py verify \
+              --manifest release-dist/manifest.json \
+              --sig release-dist/manifest.json.sig \
+              --config release.config.json
+            python scripts/sign-release-manifest.py verify \
+              --manifest release-dist/SHA256SUMS.txt \
+              --sig release-dist/SHA256SUMS.txt.sig \
+              --config release.config.json
+          else
+            if [ "${{ needs.validate-release.outputs.is_tag_release }}" = "true" ]; then
+              echo "ERROR: UPDATE_SIGNING_PRIVATE_KEY is required for tagged releases."
+              exit 1
+            fi
+            echo "Skipping manifest signing (UPDATE_SIGNING_PRIVATE_KEY not configured)."
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: kotojp-signed-release-bundle

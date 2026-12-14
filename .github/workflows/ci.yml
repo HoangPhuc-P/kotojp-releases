@@ -86,7 +86,12 @@ jobs:
       - run: cargo test
       - run: cargo build --release
       - name: Run standalone self-test
-        run: .\target\release\nihongo-desktop.exe --self-test
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\selftest.txt"
+          $p = Start-Process -FilePath ".\target\release\nihongo-desktop.exe" -ArgumentList @("--self-test", "--self-test-out", $out) -Wait -PassThru -NoNewWindow
+          if (Test-Path $out) { Get-Content $out; Remove-Item -Force $out }
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
 
   android-kt:
     name: Android App (Unit tests, Lint & Debug APK)
