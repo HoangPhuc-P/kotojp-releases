@@ -129,7 +129,7 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.8.4")
 
     // WorkManager for SRS daily reminder notifications
-    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
     // Glance for Home Screen Widget
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")
