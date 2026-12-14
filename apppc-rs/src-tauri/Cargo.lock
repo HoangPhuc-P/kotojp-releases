@@ -2452,7 +2452,7 @@ dependencies = [
 name = "nihongo-desktop"
 version = "2.4.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "ed25519-dalek",
  "futures-util",
  "hex",
