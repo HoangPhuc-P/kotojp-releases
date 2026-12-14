@@ -73,7 +73,6 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module-level details.
 | `scripts/` | Dataset extraction/build scripts, Ed25519 manifest signing, version synchronization, and keystore/signing helpers |
 | `release.config.json` | Single source of truth for GitHub release repo, version, Android `versionCode`, and Ed25519 public key |
 | `docs/` | Technical architecture, app signing guide, and Vietnamese user guide |
-| `legacy/` | Archived v1 prototypes (`apppc/` C# WPF and `appandroid/` Java WebView) preserved for reference |
 | `vocab_data.json` | Canonical 601-word N3 vocabulary dataset |
 
 ---

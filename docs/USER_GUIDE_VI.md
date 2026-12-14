@@ -1,4 +1,4 @@
-# Hướng Dẫn Sử Dụng KotoJP (NihonGO v2.3)
+# Hướng Dẫn Sử Dụng KotoJP v2.4
 
 KotoJP là bộ ứng dụng học tiếng Nhật **100% Offline** (không cần Internet, không quảng cáo, không API key), đồng bộ dữ liệu hai chiều giữa **Windows Desktop (`apppc-rs`)** và **Android (`appandroid-kt`)**.
 

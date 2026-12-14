@@ -27,12 +27,12 @@ KotoJP follows a **shared-core, native-shell** architecture: all domain logic, p
 
 - **Framework:** Tauri v2 (`src-tauri/src/lib.rs`, `src-tauri/src/main.rs`).
 - **Frontend:** Zero-framework vanilla HTML/CSS/ES Modules (`apppc-rs/ui/`) synchronized with `shared-design/tokens.json`.
-- **Standalone Distribution:** Custom vendored `webview2-com-sys` (`apppc-rs/src-tauri/vendor/webview2-com-sys`) embeds `WebView2Loader.dll` directly into the binary and loads it dynamically at startup so `NihonGO.exe` / `nihongo-desktop.exe` runs portable with zero sidecar DLLs.
+- **Standalone Distribution:** Custom vendored `webview2-com-sys` (`apppc-rs/src-tauri/vendor/webview2-com-sys`) embeds `WebView2Loader.dll` directly into the binary and loads it dynamically at startup so `KotoJP.exe` / `nihongo-desktop.exe` runs portable with zero sidecar DLLs.
 - **Desktop Integrations:**
   - Portable `nihongo_data/nihongo.db` next to executable (with OS AppData and temp fallbacks).
   - Global Spotlight shortcut (`Ctrl+Shift+J`) and System Tray menu.
   - Offline Japanese speech synthesis via Windows `System.Speech.Synthesis` (SAPI).
-  - Built-in `--self-test` verification flag (`NihonGO.exe --self-test`).
+  - Built-in `--self-test` verification flag (`KotoJP.exe --self-test`).
 
 ---
 

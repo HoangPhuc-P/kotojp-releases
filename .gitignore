@@ -50,7 +50,6 @@ nihongo_data/
 *.db-shm
 *.db-wal
 *.nihongo
-legacy/apppc/user_progress.json
 user_progress.json
 
 # --- Python Caches & Virtual Environments ---

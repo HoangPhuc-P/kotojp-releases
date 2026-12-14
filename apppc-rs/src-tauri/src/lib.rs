@@ -31,7 +31,7 @@ fn is_dir_writable(dir: &PathBuf) -> bool {
 }
 
 fn resolve_data_dir(fallback_app_dir: Option<PathBuf>) -> PathBuf {
-    // 1. Prefer portable folder right next to NihonGO.exe
+    // 1. Prefer portable folder right next to KotoJP.exe
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
             let portable = parent.join("nihongo_data");
@@ -66,40 +66,10 @@ fn init_core(data_dir: PathBuf) -> Result<Arc<NihonGoCore>, String> {
             .map_err(|e| format!("import kanji: {}", e))?;
     }
 
-    // One-time auto-import of legacy apppc/user_progress.json if present
-    if core
-        .get_setting("legacy_imported".to_string())
-        .ok()
-        .flatten()
-        .is_none()
-    {
-        let mut candidates = vec![
-            PathBuf::from("../legacy/apppc/user_progress.json"),
-            PathBuf::from("legacy/apppc/user_progress.json"),
-            PathBuf::from("../apppc/user_progress.json"),
-            PathBuf::from("apppc/user_progress.json"),
-        ];
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(p) = exe.parent() {
-                candidates.push(p.join("user_progress.json"));
-                candidates.push(p.join("../legacy/apppc/user_progress.json"));
-                candidates.push(p.join("../apppc/user_progress.json"));
-            }
-        }
-        for candidate in candidates {
-            if candidate.exists() {
-                if let Ok(raw) = std::fs::read_to_string(&candidate) {
-                    let _ = core.import_legacy_progress_json(raw);
-                    let _ = core.set_setting("legacy_imported".to_string(), "1".to_string());
-                    break;
-                }
-            }
-        }
-    }
     Ok(Arc::new(core))
 }
 
-/// Comprehensive end-to-end self-test executed by `NihonGO.exe --self-test`.
+/// Comprehensive end-to-end self-test executed by `KotoJP.exe --self-test`.
 pub fn run_self_test() -> Result<String, String> {
     let mut lines = Vec::new();
 
@@ -641,5 +611,5 @@ pub fn run() {
             speak_japanese,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running NihonGO Desktop");
+        .expect("error while running KotoJP Desktop");
 }

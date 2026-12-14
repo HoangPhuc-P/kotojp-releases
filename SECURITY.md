@@ -5,7 +5,6 @@
 | Version | Supported |
 | :--- | :--- |
 | `2.4.x` (Rust Core + Tauri v2 + Compose) | Yes |
-| `1.x` (`legacy/`) | No (archived) |
 
 ---
 
