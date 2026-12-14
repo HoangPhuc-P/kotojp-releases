@@ -1,0 +1,76 @@
+# ==============================================================================
+# KotoJP (NihonGO) — Git Ignore Rules
+# ==============================================================================
+
+# --- Secrets, Keystores & Signing Certificates (NEVER COMMIT) ---
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.cer
+*.crt
+*.key
+*.pem
+*.sig.key
+update-signing*.key
+scripts/.update-signing.key
+keystore.properties
+appandroid-kt/keystore/
+appandroid-kt/local.properties
+
+# --- Build Outputs & Prebuilt Binaries ---
+*.exe
+*.msi
+*.msix
+*.pdb
+*.apk
+*.aab
+*.ap_
+*.dex
+*.idsig
+*.so.bak
+
+# --- Rust / Cargo / Tauri ---
+**/target/
+**/*.rs.bk
+# Note: Cargo.lock is intentionally tracked for reproducible builds;
+# apppc-rs/src-tauri/vendor/webview2-com-sys/x64/WebView2Loader.dll is intentionally tracked.
+
+# --- Android / Gradle / Kotlin ---
+appandroid-kt/.gradle/
+appandroid-kt/.kotlin/
+appandroid-kt/**/build/
+appandroid-kt/.cxx/
+*.iml
+.idea/
+
+# --- Runtime User Data & SQLite Databases ---
+nihongo_data/
+*.db
+*.db-shm
+*.db-wal
+*.nihongo
+legacy/apppc/user_progress.json
+user_progress.json
+
+# --- Python Caches & Virtual Environments ---
+**/__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+scripts/.cache/
+
+# --- Raw Copyrighted Textbook Inputs (Local Reference Only) ---
+anh/
+*.pdf
+
+# --- OS & Editor Artifacts ---
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512">
+  <defs>
+    <linearGradient id="aizomeBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3730A3"/>
+      <stop offset="55%" stop-color="#4F46E5"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="toriiHighlight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <!-- Background tile -->
+  <rect x="0" y="0" width="108" height="108" rx="22" fill="url(#aizomeBg)"/>
+  <!-- Subtle inner sheen -->
+  <path d="M16,18 Q16,12 22,12 L86,12 Q92,12 92,18 L92,50 Q54,60 16,50 Z" fill="url(#toriiHighlight)"/>
+  <!-- Stylized Torii / Open Book Silhouette (centered inside 66x66 safe zone: 21..87) -->
+  <!-- Kasagi (top lintel with upward curve) -->
+  <path d="M24,33 Q54,37 84,33 L85,39 Q54,43 23,39 Z" fill="#FFFFFF"/>
+  <!-- Nuki (secondary beam) -->
+  <rect x="30" y="47" width="48" height="6" rx="2.5" fill="#E0E7FF"/>
+  <!-- Left Pillar -->
+  <path d="M36,39 L43,39 L41,77 Q41,79 39,79 L36,79 Q34,79 34,77 Z" fill="#FFFFFF"/>
+  <!-- Right Pillar -->
+  <path d="M65,39 L72,39 L74,77 Q74,79 72,79 L69,79 Q67,79 67,77 Z" fill="#FFFFFF"/>
+  <!-- Gakuzuka (center strut) -->
+  <rect x="51.5" y="38" width="5" height="10" rx="1.5" fill="#E0E7FF"/>
+  <!-- Sakura Coral Accent Dot -->
+  <circle cx="54" cy="64" r="6.5" fill="#FB7185"/>
+  <circle cx="54" cy="64" r="3" fill="#FFF1F2" opacity="0.55"/>
+</svg>

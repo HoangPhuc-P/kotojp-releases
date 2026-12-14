@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KotoJP Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-badge jp">言</div>
+      <div class="brand-text">
+        <h1>KotoJP</h1>
+        <span>Offline Rust Core</span>
+      </div>
+    </div>
+
+    <nav class="nav-list" id="navList"></nav>
+
+    <div class="sidebar-footer">
+      <button class="btn" id="btnSpotlight" title="Ctrl+Shift+J">
+        <span id="icoSearchQuick"></span> Tra nhanh (Ctrl+Shift+J)
+      </button>
+      <button class="btn" id="btnThemeToggle">
+        <span id="icoTheme"></span> <span id="lblTheme">Chế độ tối</span>
+      </button>
+      <button class="sidebar-version" id="btnSidebarVersion" title="Kiểm tra cập nhật phiên bản">v2.4.0</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-title" id="topbarTitle">Hôm nay</div>
+      <div class="topbar-pills" id="topbarPills"></div>
+    </header>
+
+    <section class="content">
+      <!-- TAB 1: HOME -->
+      <div class="tab-pane active" id="tab-home"></div>
+      <!-- TAB 2: DICTIONARY & CONFUSABLES -->
+      <div class="tab-pane" id="tab-dictionary"></div>
+      <!-- TAB 3: PRACTICE (4 MODES) -->
+      <div class="tab-pane" id="tab-practice"></div>
+      <!-- TAB 4: COURSES & KANJI HUB -->
+      <div class="tab-pane" id="tab-courses"></div>
+      <!-- TAB 5: STATS & LAN SYNC -->
+      <div class="tab-pane" id="tab-stats"></div>
+    </section>
+  </main>
+
+  <!-- Spotlight Modal (Ctrl+Shift+J) -->
+  <div class="modal-backdrop" id="spotlightModal">
+    <div class="modal-box">
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
+        <input class="input" id="spotlightInput" placeholder="Tra nhanh Kanji, Hiragana, Romaji, Nghĩa Việt..." />
+        <button class="btn btn-sm" id="btnCloseSpotlight">Esc</button>
+      </div>
+      <div id="spotlightResults" style="max-height:380px;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- Handwriting Modal -->
+  <div class="modal-backdrop" id="handwritingModal">
+    <div class="modal-box" style="width:520px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="font-size:16px;">Vẽ tay tra cứu Kanji (Offline)</h3>
+        <button class="btn btn-sm" id="btnCloseHw">Đóng</button>
+      </div>
+      <div style="display:flex;gap:16px;align-items:flex-start;">
+        <div>
+          <canvas id="hwCanvas" class="kanji-canvas" width="240" height="240"></canvas>
+          <div style="display:flex;gap:8px;margin-top:8px;">
+            <button class="btn btn-sm" id="btnHwUndo">Hoàn tác nét</button>
+            <button class="btn btn-sm" id="btnHwClear">Xóa bảng</button>
+          </div>
+        </div>
+        <div style="flex:1;">
+          <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">Ứng viên nhận diện:</div>
+          <div id="hwCandidates" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

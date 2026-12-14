@@ -1,0 +1,8 @@
+{
+  "github_repo": "HoangPhuc-P/kotojp-releases",
+  "version": "2.4.0",
+  "android_version_code": 6,
+  "update_public_key_ed25519": "XKsaqNPMy82qGRX4kjVVL05XiszeMNb6/HUXiq2Ynms=",
+  "windows_asset_name": "KotoJP-windows-x64.exe",
+  "android_asset_name": "KotoJP-android.apk"
+}
