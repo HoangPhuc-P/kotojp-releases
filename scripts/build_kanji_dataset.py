@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Build nihongo-core/data/kanji_n3_soumatome.json combining:
+Build kotojp-core/data/kanji_n3_soumatome.json combining:
   - 336 Kanji from kanji_n3_soumatome.pdf (soumatome_kanji_raw.json)
   - All Kanji appearing in vocab_data.json
   - Readings & stroke counts from open-source kanji-data (davidluzgouveia/kanji-data)
@@ -16,9 +16,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-RAW_SOUMATOME = ROOT / "nihongo-core" / "data" / "soumatome_kanji_raw.json"
+RAW_SOUMATOME = ROOT / "kotojp-core" / "data" / "soumatome_kanji_raw.json"
 VOCAB_PATH = ROOT / "vocab_data.json"
-OUT_PATH = ROOT / "nihongo-core" / "data" / "kanji_n3_soumatome.json"
+OUT_PATH = ROOT / "kotojp-core" / "data" / "kanji_n3_soumatome.json"
 CACHE_DIR = ROOT / "scripts" / ".cache"
 
 KANJI_DATA_URL = "https://raw.githubusercontent.com/davidluzgouveia/kanji-data/master/kanji.json"
@@ -32,7 +32,7 @@ def is_kanji(c: str) -> bool:
 
 def fetch_bytes(url: str, timeout: int = 15) -> bytes | None:
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "NihonGO-DataPipeline/1.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "KotoJP-DataPipeline/1.0"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read()
     except Exception:

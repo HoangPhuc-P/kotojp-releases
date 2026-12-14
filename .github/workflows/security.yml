@@ -29,9 +29,5 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
-      - name: Audit nihongo-core
-        working-directory: nihongo-core
-        run: cargo audit
-      - name: Audit apppc-rs
-        working-directory: apppc-rs/src-tauri
+      - name: Audit Cargo workspace
         run: cargo audit

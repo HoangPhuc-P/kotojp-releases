@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PDF_PATH = ROOT / "kanji_n3_soumatome.pdf"
-OUT_PATH = ROOT / "nihongo-core" / "data" / "soumatome_kanji_raw.json"
+OUT_PATH = ROOT / "kotojp-core" / "data" / "soumatome_kanji_raw.json"
 
 
 def get_stream(objs: dict[int, bytes], oid: int) -> bytes:

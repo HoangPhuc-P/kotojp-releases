@@ -2,7 +2,8 @@
 Briefly describe the changes and motivation.
 
 ## Affected Modules
-- [ ] `nihongo-core`
+- [ ] `kotojp-core`
+- [ ] `kotojp-ui`
 - [ ] `apppc-rs`
 - [ ] `appandroid-kt`
 - [ ] `shared-design` / `scripts` / `docs`

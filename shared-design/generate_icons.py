@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-NihonGO Design System Icon & Asset Generator.
+KotoJP Design System Icon & Asset Generator.
 Generates:
   1. Individual 24x24 rounded-stroke UI SVG files in shared-design/icons/
-  2. PC Windows icons (icon.ico, PNGs, tray-icon.png/ico) in apppc-rs/src-tauri/icons/
+  2. PC Windows icons (icon.ico, PNGs, tray-icon.png/ico) in apppc-rs/icons/
   3. Android Adaptive Icons (mipmap-anydpi-v26, background/foreground/monochrome XMLs,
      mipmap-* fallback PNGs, and drawable/ic_ui_*.xml VectorDrawables) in appandroid-kt/
 """
@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parent.parent
 DESIGN_DIR = ROOT / "shared-design"
 ICONS_DIR = DESIGN_DIR / "icons"
-PC_ICONS_DIR = ROOT / "apppc-rs" / "src-tauri" / "icons"
+PC_ICONS_DIR = ROOT / "apppc-rs" / "icons"
 ANDROID_RES_DIR = ROOT / "appandroid-kt" / "app" / "src" / "main" / "res"
 
 # Master 24x24 rounded 2px stroke UI icons (Lucide-compatible clean vector paths)
@@ -180,24 +180,6 @@ def write_ui_svgs():
         json.dumps({"viewBox": "0 0 24 24", "icons": UI_ICONS}, indent=2),
         encoding="utf-8",
     )
-
-    # Save ES module icons.js for apppc-rs Tauri frontend
-    pc_ui_dir = ROOT / "apppc-rs" / "ui"
-    pc_ui_dir.mkdir(parents=True, exist_ok=True)
-    svg_map = {
-        name: (
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
-            'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-            + "".join(elements)
-            + "</svg>"
-        )
-        for name, elements in UI_ICONS.items()
-    }
-    js_content = (
-        f"export const ICONS = {json.dumps(svg_map, ensure_ascii=False)};\n"
-        'export function icon(name) { return `<span class="icon-svg">${ICONS[name] || ""}</span>`; }\n'
-    )
-    (pc_ui_dir / "icons.js").write_text(js_content, encoding="utf-8")
 
 
 def svg_elem_to_android_paths(elem: str) -> list[str]:

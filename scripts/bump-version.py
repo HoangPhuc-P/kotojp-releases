@@ -12,8 +12,7 @@ import sys
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RELEASE_CFG = REPO_ROOT / "release.config.json"
-CARGO_TOML = REPO_ROOT / "apppc-rs" / "src-tauri" / "Cargo.toml"
-TAURI_CONF = REPO_ROOT / "apppc-rs" / "src-tauri" / "tauri.conf.json"
+CARGO_TOML = REPO_ROOT / "apppc-rs" / "Cargo.toml"
 ANDROID_GRADLE = REPO_ROOT / "appandroid-kt" / "app" / "build.gradle.kts"
 
 SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
@@ -33,8 +32,6 @@ def read_versions() -> dict[str, str | int]:
     if not cargo_m:
         raise ValueError("Could not find version in Cargo.toml")
 
-    tauri_cfg = json.loads(TAURI_CONF.read_text(encoding="utf-8"))
-
     gradle_txt = ANDROID_GRADLE.read_text(encoding="utf-8")
     vc_m = re.search(r"^\s*versionCode\s*=\s*(\d+)", gradle_txt, re.MULTILINE)
     vn_m = re.search(r'^\s*versionName\s*=\s*"([^"]+)"', gradle_txt, re.MULTILINE)
@@ -47,7 +44,6 @@ def read_versions() -> dict[str, str | int]:
         "config_pubkey": str(cfg.get("update_public_key_ed25519", "")),
         "config_repo": str(cfg.get("github_repo", "")),
         "cargo_version": cargo_m.group(1),
-        "tauri_version": str(tauri_cfg.get("version", "")),
         "android_version": vn_m.group(1),
         "android_code": int(vc_m.group(1)),
     }
@@ -58,7 +54,6 @@ def check_sync(tag: str | None = None) -> int:
     versions = {
         "release.config.json": info["config_version"],
         "Cargo.toml": info["cargo_version"],
-        "tauri.conf.json": info["tauri_version"],
         "build.gradle.kts": info["android_version"],
     }
     errors: list[str] = []
@@ -116,12 +111,6 @@ def apply_version(new_version: str, new_code: int) -> None:
         flags=re.MULTILINE,
     )
     CARGO_TOML.write_text(cargo_txt, encoding="utf-8")
-
-    tauri_cfg = json.loads(TAURI_CONF.read_text(encoding="utf-8"))
-    tauri_cfg["version"] = new_version
-    TAURI_CONF.write_text(
-        json.dumps(tauri_cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
 
     gradle_txt = ANDROID_GRADLE.read_text(encoding="utf-8")
     gradle_txt = re.sub(

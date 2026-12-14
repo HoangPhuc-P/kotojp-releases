@@ -36,14 +36,14 @@
         </provider>
 
         <receiver
-            android:name=".widget.NihonGoWidgetReceiver"
+            android:name=".widget.KotoJpWidgetReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/nihongo_widget_info" />
+                android:resource="@xml/kotojp_widget_info" />
         </receiver>
     </application>
 </manifest>

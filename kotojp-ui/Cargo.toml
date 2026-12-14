@@ -1,0 +1,10 @@
+[package]
+name = "kotojp-ui"
+version = "0.1.0"
+edition = "2021"
+description = "Shared responsive egui UI for KotoJP (Desktop & Mobile layouts)"
+
+[dependencies]
+egui = "0.31"
+kotojp-core = { path = "../kotojp-core" }
+rand = "0.8"

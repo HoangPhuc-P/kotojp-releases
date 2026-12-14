@@ -48,65 +48,62 @@ jobs:
       - name: Run manifest signing self-test
         run: python scripts/sign-release-manifest.py self-test
 
-  rust-core:
-    name: Rust Core (fmt, clippy, test)
+  rust-core-ui:
+    name: Rust Core & UI (fmt, clippy, test)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: nihongo-core
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: nihongo-core
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
-      - run: cargo test -- --ignored
+      - run: cargo fmt --all --check
+      - run: cargo clippy -p kotojp-core -p kotojp-ui --all-targets -- -D warnings
+      - run: cargo test -p kotojp-core -p kotojp-ui
+      - run: cargo test -p kotojp-core -- --ignored
 
   desktop-windows:
     name: Windows Desktop (fmt, clippy, test, release self-test)
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: apppc-rs/src-tauri
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: apppc-rs/src-tauri
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
-      - run: cargo build --release
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo build -p kotojp-desktop --release
       - name: Run standalone self-test
         shell: pwsh
         run: |
           $out = "$env:RUNNER_TEMP\selftest.txt"
-          $p = Start-Process -FilePath ".\target\release\nihongo-desktop.exe" -ArgumentList @("--self-test", "--self-test-out", $out) -Wait -PassThru -NoNewWindow
+          $p = Start-Process -FilePath ".\target\release\kotojp-desktop.exe" -ArgumentList @("--self-test", "--self-test-out", $out) -Wait -PassThru -NoNewWindow
           if (Test-Path $out) { Get-Content $out; Remove-Item -Force $out }
           if ($p.ExitCode -ne 0) { exit $p.ExitCode }
 
   android-kt:
-    name: Android App (Unit tests, Lint & Debug APK)
+    name: Android App (Rust NDK, Unit tests, Lint & Debug APK)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: appandroid-kt
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Install cargo-ndk & build libkotojp_core.so
+        run: |
+          cargo install cargo-ndk --locked
+          cargo ndk -t arm64-v8a -t x86_64 -o appandroid-kt/app/src/main/jniLibs build -p kotojp-core --release
       - name: Make gradlew executable
+        working-directory: appandroid-kt
         run: chmod +x gradlew
       - name: Run unit tests, lint, and assemble debug APK
+        working-directory: appandroid-kt
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon

@@ -1,5 +1,5 @@
 # ==============================================================================
-# KotoJP (NihonGO) — Git Ignore Rules
+# KotoJP — Git Ignore Rules
 # ==============================================================================
 
 # --- Secrets, Keystores & Signing Certificates (NEVER COMMIT) ---
@@ -30,26 +30,26 @@ appandroid-kt/local.properties
 *.idsig
 *.so.bak
 
-# --- Rust / Cargo / Tauri ---
+# --- Rust / Cargo ---
 **/target/
 **/*.rs.bk
-# Note: Cargo.lock is intentionally tracked for reproducible builds;
-# apppc-rs/src-tauri/vendor/webview2-com-sys/x64/WebView2Loader.dll is intentionally tracked.
+# Note: Cargo.lock is intentionally tracked for reproducible builds.
 
 # --- Android / Gradle / Kotlin ---
 appandroid-kt/.gradle/
 appandroid-kt/.kotlin/
 appandroid-kt/**/build/
 appandroid-kt/.cxx/
+appandroid-kt/app/src/main/jniLibs/**/*.so
 *.iml
 .idea/
 
 # --- Runtime User Data & SQLite Databases ---
-nihongo_data/
+kotojp_data/
 *.db
 *.db-shm
 *.db-wal
-*.nihongo
+*.kotojp
 user_progress.json
 
 # --- Python Caches & Virtual Environments ---

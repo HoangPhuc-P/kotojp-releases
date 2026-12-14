@@ -1,10 +1,10 @@
 # KotoJP Technical Architecture
 
-KotoJP follows a **shared-core, native-shell** architecture: all domain logic, persistence, Japanese linguistic processing, spaced repetition, and network synchronization live in a single Rust crate (`nihongo-core`), consumed natively by both Windows Desktop (`apppc-rs`) and Android (`appandroid-kt`).
+KotoJP follows a **shared-core, native-shell** architecture: all domain logic, persistence, Japanese linguistic processing, spaced repetition, and network synchronization live in a single Rust crate (`kotojp-core`), consumed natively by both Windows Desktop (`apppc-rs` + `kotojp-ui`) and Android (`appandroid-kt`).
 
 ---
 
-## 1. Core Engine (`nihongo-core/`)
+## 1. Core Engine (`kotojp-core/`)
 
 | Module | File | Responsibility |
 | :--- | :--- | :--- |
@@ -14,52 +14,49 @@ KotoJP follows a **shared-core, native-shell** architecture: all domain logic, p
 | **Kanji & Handwriting** | `src/kanji.rs` | KanjiVG SVG path parser, stroke-by-stroke accuracy scorer, and multi-stroke handwriting candidate ranking |
 | **Confusables & Assistant** | `src/confusables.rs` | Offline rule-based & pair-indexed comparison engine for commonly confused JLPT N5–N3 words |
 | **LAN Sync** | `src/sync.rs` | Zero-dependency HTTP/1.1 sync server & client exchanging JSON delta payloads (`Last-Write-Wins` per card + review log merge) |
-| **Data Models & Errors** | `src/models.rs`, `src/error.rs` | UniFFI-compatible records/enums and `thiserror` error types |
-| **UniFFI Exports** | `src/lib.rs`, `src/bin/uniffi_bindgen.rs` | Proc-macro UniFFI bindings generating Kotlin interfaces (`uniffi.nihongo_core`) |
+| **Data Models & Errors** | `src/models.rs`, `src/error.rs` | UniFFI-compatible records/enums and `thiserror` error types (`KotoJpError`) |
+| **UniFFI Exports** | `src/lib.rs`, `src/bin/uniffi_bindgen.rs` | Proc-macro UniFFI bindings generating Kotlin interfaces (`uniffi.kotojp_core`) |
 
 ### Embedded Data
 - `vocab_data.json` — 601 curated vocabulary items (Lessons 1 and 18–30).
-- `nihongo-core/data/kanji_n3_soumatome.json` — 741 Kanji entries (including 336 N3 Soumatome Kanji) enriched with KanjiVG SVG stroke paths.
+- `kotojp-core/data/kanji_n3_soumatome.json` — 741 Kanji entries (including 336 N3 Kanji) enriched with KanjiVG SVG stroke paths.
 
 ---
 
-## 2. Desktop Client (`apppc-rs/`)
+## 2. Shared Rust UI & Desktop Client (`kotojp-ui/` + `apppc-rs/`)
 
-- **Framework:** Tauri v2 (`src-tauri/src/lib.rs`, `src-tauri/src/main.rs`).
-- **Frontend:** Zero-framework vanilla HTML/CSS/ES Modules (`apppc-rs/ui/`) synchronized with `shared-design/tokens.json`.
-- **Standalone Distribution:** Custom vendored `webview2-com-sys` (`apppc-rs/src-tauri/vendor/webview2-com-sys`) embeds `WebView2Loader.dll` directly into the binary and loads it dynamically at startup so `KotoJP.exe` / `nihongo-desktop.exe` runs portable with zero sidecar DLLs.
-- **Desktop Integrations:**
-  - Portable `nihongo_data/nihongo.db` next to executable (with OS AppData and temp fallbacks).
-  - Global Spotlight shortcut (`Ctrl+Shift+J`) and System Tray menu.
+- **UI Framework:** Pure Rust `egui` (`eframe` + `glow` OpenGL renderer, multisampling 4x, zero WebView2 dependency).
+- **Fonts & Typography:** Embedded SIL OFL `Be Vietnam Pro` + `Noto Sans JP` with baseline calibration (`FontTweak`) so mixed Vietnamese/Japanese text and Furigana align accurately at any DPI.
+- **Icons & Components:** Normalized 24x24 vector icons painted directly on `egui::Painter`, responsive Desktop (`>= 840pt`) / Mobile (`< 840pt`) shell, interactive KanjiVG stroke animation canvas, and floating scrollbars.
+- **Desktop Integrations (`apppc-rs/`):**
+  - Portable `kotojp_data/kotojp.db` next to executable (with silent one-time migration from legacy `nihongo_data/nihongo.db`, plus LocalAppData and temp fallbacks).
+  - Global Spotlight shortcut (`Ctrl+Shift+J`), System Tray menu (`tray-icon` + `muda`), and native file dialogs (`rfd`).
   - Offline Japanese speech synthesis via Windows `System.Speech.Synthesis` (SAPI).
-  - Built-in `--self-test` verification flag (`KotoJP.exe --self-test`).
+  - Built-in `--self-test` verification flag (`kotojp-desktop.exe --self-test`).
 
 ---
 
 ## 3. Android Client (`appandroid-kt/`)
 
-- **UI:** Kotlin + Jetpack Compose + Material 3 (`MainActivity.kt`, `NihonGoViewModel.kt`, `ui/screens/`).
-- **Native Bridge:** `libnihongo_core.so` (`arm64-v8a`, `x86_64`) accessed via generated UniFFI Kotlin bindings (`uniffi/nihongo_core/nihongo_core.kt`) and JNA.
+- **UI:** Kotlin + Jetpack Compose + Material 3 (`vn.kotojp.app`, synced 1:1 with `kotojp-ui` navigation, copy, and tokens).
+- **Native Bridge:** `libkotojp_core.so` (`arm64-v8a`, `x86_64`) accessed via generated UniFFI Kotlin bindings (`uniffi/kotojp_core/kotojp_core.kt`) and JNA.
 - **Platform Features:**
   - Android `TextToSpeech` (`Locale.JAPANESE`, `0.7x` / `0.95x` rates).
-  - Glance Home Screen Widget (`NihonGoWidget.kt`) showing due cards & streak.
-  - WorkManager periodic SRS reminder worker (`SrsReminderWorker.kt`).
+  - Glance Home Screen Widget (`KotoJpWidget.kt`) showing due cards & streak.
+  - WorkManager periodic reminder worker (`SrsReminderWorker.kt`).
 
 ---
 
 ## 4. Design System (`shared-design/`)
 
-- `tokens.json` — Aizome Indigo (`#4F46E5`) & Sakura Coral (`#F43F5E`) Light/Dark palettes, typography scale, spacing, and FSRS semantic colors.
-- `generate_icons.py` — Generates:
-  - 24x24 UI SVGs & `apppc-rs/ui/icons.js`
-  - Windows `icon.ico` + tray icons (`apppc-rs/src-tauri/icons/`)
-  - Android Adaptive Icons (`mipmap-anydpi-v26`, `mipmap-*`, `drawable/ic_ui_*.xml`)
+- `tokens.json` — Aizome Indigo (`#4F46E5`) & Sakura Coral (`#F43F5E`) Light/Dark palettes, typography scale, spacing, and semantic colors.
+- `generate_icons.py` — Generates 24x24 UI SVGs, Windows `icon.ico` + tray icons (`apppc-rs/icons/`), and Android Adaptive Icons (`mipmap-anydpi-v26`, `mipmap-*`, `drawable/ic_ui_*.xml`).
 
 ---
 
 ## 5. Signed Auto-Update Architecture (`release.config.json`)
 
-Both desktop (`apppc-rs/src-tauri/src/updater.rs`) and Android (`appandroid-kt/.../update/`) embed the target GitHub repository (`HoangPhuc-P/kotojp-releases`) and Ed25519 public key at build time.
+Both desktop (`apppc-rs/src/updater.rs`) and Android (`appandroid-kt/.../update/`) embed the target GitHub repository (`HoangPhuc-P/kotojp-releases`) and Ed25519 public key at build time.
 
 1. **Manifest Signing (CI):** `scripts/sign-release-manifest.py` creates `manifest.json` + `SHA256SUMS.txt` and signs their raw bytes with `UPDATE_SIGNING_PRIVATE_KEY` (`manifest.json.sig`, `SHA256SUMS.txt.sig`).
 2. **1-Click Check:** User clicks **Kiểm tra cập nhật** in Tab 5; the client queries `api.github.com` (with `If-None-Match` ETag caching), downloads `manifest.json` and `manifest.json.sig` over allowlisted HTTPS GitHub hosts, and verifies the Ed25519 signature before trusting any field.

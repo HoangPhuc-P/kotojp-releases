@@ -1,4 +1,4 @@
-# Contributing to KotoJP (NihonGO)
+# Contributing to KotoJP
 
 Thank you for your interest in contributing to **KotoJP**!
 
@@ -8,9 +8,9 @@ Thank you for your interest in contributing to **KotoJP**!
 
 1. **Rust:** Install via [rustup.rs](https://rustup.rs/) (includes `cargo`, `rustfmt`, `clippy`).
 2. **Android (optional if editing `appandroid-kt/`):**
-   - Install JDK 21 and Android SDK (API 35, Build Tools 36.0.0).
+   - Install JDK 21 and Android SDK (API 35, Build Tools 36.0.0) + NDK.
    - Create `appandroid-kt/local.properties` with `sdk.dir=...` (never commit this file).
-   - Use `cargo-ndk` + `uniffi-bindgen` when updating FFI interfaces between `nihongo-core` and Kotlin.
+   - Use `cargo-ndk` + `uniffi-bindgen` when updating FFI interfaces between `kotojp-core` and Kotlin.
 3. **Python (optional if updating icons/datasets):** Python 3.10+ with `Pillow`.
 
 ---
@@ -19,11 +19,11 @@ Thank you for your interest in contributing to **KotoJP**!
 
 Before opening a Pull Request, please run the checks relevant to the areas you changed:
 
-### Rust (`nihongo-core/` & `apppc-rs/`)
+### Rust Workspace (`kotojp-core/`, `kotojp-ui/`, `apppc-rs/`)
 ```bash
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
 
 ### Android (`appandroid-kt/`)
@@ -32,14 +32,14 @@ cargo test
 ```
 
 ### Design Tokens & Icons (`shared-design/`)
-- Update `shared-design/tokens.json` or `shared-design/icons/` first rather than hardcoding colors or SVGs in platform code.
-- Re-run `python shared-design/generate_icons.py` to synchronize generated assets across PC (`apppc-rs/src-tauri/icons/`, `apppc-rs/ui/icons.js`) and Android (`appandroid-kt/app/src/main/res/`).
+- Update `shared-design/tokens.json` or `shared-design/icons/` first rather than hardcoding colors or icons in platform code.
+- Re-run `python shared-design/generate_icons.py` to synchronize generated assets across PC (`apppc-rs/icons/`) and Android (`appandroid-kt/app/src/main/res/`).
 
 ---
 
 ## Security & Privacy Rules for PRs
 
-- **Never commit** `.jks`, `.keystore`, `.pfx`, `.p12`, `keystore.properties`, `local.properties`, or personal `nihongo.db` / `user_progress.json` files.
+- **Never commit** `.jks`, `.keystore`, `.pfx`, `.p12`, `keystore.properties`, `local.properties`, or personal `kotojp.db` / `user_progress.json` files.
 - **Never commit** copyrighted textbook scans, raw PDFs, or proprietary third-party datasets without explicit license compatibility (see `THIRD_PARTY_NOTICES.md`).
 - Keep the app **100% offline**: do not introduce telemetry, analytics SDKs, or external API dependencies.
 

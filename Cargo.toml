@@ -1,0 +1,3 @@
+[workspace]
+members = ["kotojp-core", "kotojp-ui", "apppc-rs"]
+resolver = "2"

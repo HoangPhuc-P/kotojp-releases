@@ -51,12 +51,16 @@ bash ./scripts/generate-android-keystore.sh
 ### Build & Verify Signed Release APK / AAB Locally
 
 ```powershell
+# 1. Build native Rust core shared libraries for Android ABIs
+cargo ndk -t arm64-v8a -t x86_64 -o appandroid-kt/app/src/main/jniLibs build -p kotojp-core --release
+
+# 2. Assemble & sign APK / AAB
 $env:JAVA_HOME = "C:\Program Files\Android\openjdk\jdk-21.0.8"
 $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 cd appandroid-kt
 .\gradlew.bat testReleaseUnitTest assembleRelease bundleRelease --no-daemon
 
-# Verify V1/V2/V3 signature
+# 3. Verify V1/V2/V3 signature
 & "C:\Program Files (x86)\Android\android-sdk\build-tools\36.0.0\apksigner.bat" verify --verbose --print-certs app\build\outputs\apk\release\app-release.apk
 ```
 
@@ -64,7 +68,7 @@ cd appandroid-kt
 
 ## 3. Windows Code Signing (`apppc-rs`)
 
-`apppc-rs/src-tauri/tauri.conf.json` configures SHA-256 Authenticode metadata (`bundle.windows`) with DigiCert RFC 3161 timestamping.
+`apppc-rs/build.rs` embeds the Windows icon and version metadata via `winres`, while `scripts/sign-windows.ps1` applies SHA-256 Authenticode signing with DigiCert RFC 3161 timestamping.
 
 ```powershell
 # Local self-signed test cert

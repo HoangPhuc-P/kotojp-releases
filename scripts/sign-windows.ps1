@@ -3,13 +3,13 @@
   Sign the KotoJP Windows executable/installer with signtool.exe (or create a local test code-signing cert).
 .EXAMPLE
   .\scripts\sign-windows.ps1 -CreateTestCert
-  .\scripts\sign-windows.ps1 -TargetExe "apppc-rs\src-tauri\target\release\nihongo-desktop.exe" -PfxPath "cert.pfx" -PfxPassword "secret"
+  .\scripts\sign-windows.ps1 -TargetExe "target\release\kotojp-desktop.exe" -PfxPath "cert.pfx" -PfxPassword "secret"
 #>
 [CmdletBinding()]
 param(
     [switch]$CreateTestCert,
     [string]$CertSubject = "CN=KotoJP Local Dev",
-    [string]$TargetExe = "apppc-rs\src-tauri\target\release\nihongo-desktop.exe",
+    [string]$TargetExe = "target\release\kotojp-desktop.exe",
     [string]$PfxPath,
     [string]$PfxPassword,
     [string]$TimestampUrl = "http://timestamp.digicert.com"
@@ -26,7 +26,7 @@ if ($CreateTestCert) {
     Write-Host "Created self-signed CodeSigning certificate:"
     Write-Host "  Subject:    $($cert.Subject)"
     Write-Host "  Thumbprint: $($cert.Thumbprint)"
-    Write-Host "Use this thumbprint in tauri.conf.json > bundle.windows.certificateThumbprint or signtool /sha1."
+    Write-Host "Use this thumbprint with signtool /sha1."
     exit 0
 }
 

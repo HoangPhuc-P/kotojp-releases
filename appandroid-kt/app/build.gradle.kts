@@ -45,7 +45,7 @@ val embeddedUpdatePublicKey = (System.getenv("KOTOJP_UPDATE_PUBKEY")?.takeIf { i
     ?: "").trim()
 
 android {
-    namespace = "com.nihongo.app"
+    namespace = "vn.kotojp.app"
     compileSdk = 35
     buildToolsVersion = "36.0.0"
 
@@ -53,8 +53,8 @@ android {
         applicationId = "vn.kotojp.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "2.4.0"
+        versionCode = 7
+        versionName = "2.5.0"
 
         buildConfigField("String", "GITHUB_REPO", "\"$embeddedGithubRepo\"")
         buildConfigField("String", "UPDATE_PUBLIC_KEY", "\"$embeddedUpdatePublicKey\"")

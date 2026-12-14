@@ -9,8 +9,9 @@ labels: ["bug"]
 A clear and concise description of what went wrong.
 
 ## Component
-- [ ] `nihongo-core` (Rust core / FSRS / Search / Sync)
-- [ ] `apppc-rs` (Windows Tauri v2 Desktop)
+- [ ] `kotojp-core` (Rust core / FSRS / Search / Sync)
+- [ ] `kotojp-ui` (Shared Rust egui UI)
+- [ ] `apppc-rs` (Windows eframe + glow Desktop)
 - [ ] `appandroid-kt` (Android Jetpack Compose)
 - [ ] `shared-design` / `scripts`
 

@@ -1,8 +1,8 @@
 # Third-Party Notices & Attributions
 
-KotoJP (NihonGO) incorporates or derives from the following open-source projects and datasets.
+KotoJP incorporates or derives from the following open-source projects, fonts, and datasets.
 All original source code in this repository is licensed under the MIT License (see `LICENSE`),
-while bundled datasets and third-party components remain subject to their respective licenses.
+while bundled datasets, fonts, and third-party components remain subject to their respective licenses.
 
 ---
 
@@ -13,7 +13,7 @@ while bundled datasets and third-party components remain subject to their respec
 - **Copyright:** Ulrich Apel and KanjiVG contributors
 - **License:** Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
 - **License URL:** https://creativecommons.org/licenses/by-sa/3.0/
-- **Usage:** Stroke order SVG path data (`strokes_svg`) embedded in `nihongo-core/data/kanji_n3_soumatome.json` and `appandroid-kt/app/src/main/assets/kanji_n3_soumatome.json` for stroke-order practice and handwriting recognition. Any redistribution or modification of those stroke path files must preserve attribution and share under CC BY-SA 3.0.
+- **Usage:** Stroke order SVG path data (`strokes_svg`) embedded in `kotojp-core/data/kanji_n3_soumatome.json` and `appandroid-kt/app/src/main/assets/kanji_n3_soumatome.json` for stroke-order practice and handwriting recognition. Any redistribution or modification of those stroke path files must preserve attribution and share under CC BY-SA 3.0.
 
 ### kanji-data
 - **Source:** https://github.com/davidluzgouveia/kanji-data
@@ -23,26 +23,30 @@ while bundled datasets and third-party components remain subject to their respec
 ### FSRS v5 (Free Spaced Repetition Scheduler)
 - **Source:** https://github.com/open-spaced-repetition/fsrs4anki
 - **License:** MIT License
-- **Usage:** Default FSRS v5 parameters and memory-stability scheduling formulas implemented in `nihongo-core/src/fsrs.rs`.
+- **Usage:** Default FSRS v5 parameters and memory-stability scheduling formulas implemented in `kotojp-core/src/fsrs.rs`.
 
 ---
 
-## 2. UI & Iconography
+## 2. Embedded Fonts & Iconography
+
+### Be Vietnam Pro
+- **Source:** https://github.com/bettergui/BeVietnamPro
+- **License:** SIL Open Font License 1.1 (OFL-1.1)
+- **Usage:** Embedded in `kotojp-ui/assets/fonts/` for crisp Vietnamese UI typography and diacritic alignment.
+
+### Noto Sans JP
+- **Source:** https://github.com/notofonts/noto-cjk
+- **License:** SIL Open Font License 1.1 (OFL-1.1)
+- **Usage:** Embedded in `kotojp-ui/assets/fonts/` for complete Hiragana, Katakana, and Kanji rendering across platforms.
 
 ### Lucide-compatible UI Icon Geometry
 - **Source:** https://lucide.dev
 - **License:** ISC License
-- **Usage:** Minimalist 24x24 `2px` rounded-stroke UI icons in `shared-design/icons/`.
+- **Usage:** Minimalist 24x24 `2px` rounded-stroke UI icons in `shared-design/icons/` and native vector icon painters in `kotojp-ui/src/icons.rs`.
 
 ---
 
-## 3. Vendored & Core Dependencies
+## 3. Core Frameworks & Libraries
 
-### webview2-com-sys (with custom dynamic loader patch)
-- **Upstream:** https://github.com/wravery/webview2-rs
-- **License:** MIT OR Apache-2.0
-- **Usage:** Vendored under `apppc-rs/src-tauri/vendor/webview2-com-sys` with a self-contained dynamic `WebView2Loader.dll` loader so the Windows binary runs standalone without external DLLs.
-
-### Major Runtime Frameworks & Libraries
-- **Rust (`nihongo-core`, `apppc-rs`)**: `tauri` (MIT/Apache-2.0), `rusqlite` + bundled SQLite3 FTS5 (MIT / Public Domain), `uniffi` (MPL-2.0), `serde` / `serde_json` (MIT/Apache-2.0), `thiserror` (MIT/Apache-2.0), `rand` (MIT/Apache-2.0).
+- **Rust (`kotojp-core`, `kotojp-ui`, `apppc-rs`)**: `egui` / `eframe` / `egui_glow` (MIT/Apache-2.0), `rusqlite` + bundled SQLite3 FTS5 (MIT / Public Domain), `uniffi` (MPL-2.0), `serde` / `serde_json` (MIT/Apache-2.0), `thiserror` (MIT/Apache-2.0), `rand` (MIT/Apache-2.0), `tray-icon` / `muda` / `global-hotkey` / `rfd` (MIT/Apache-2.0), `reqwest` / `ed25519-dalek` (MIT/Apache-2.0).
 - **Android (`appandroid-kt`)**: Kotlin, Jetpack Compose, AndroidX Material 3, Navigation Compose, WorkManager, Glance AppWidget (Apache-2.0), Java Native Access / JNA (LGPL-2.1 OR Apache-2.0).
