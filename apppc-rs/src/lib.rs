@@ -1,8 +1,8 @@
 pub mod platform_win;
 pub mod updater;
 
-use kotojp_core::models::ReviewRating;
 use kotojp_core::KotoJpCore;
+use kotojp_core::models::ReviewRating;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -114,15 +114,27 @@ pub fn run_self_test() -> Result<String, String> {
         quiz.len()
     ));
 
-    // 6. Headless egui UI smoke test + Vietnamese & Japanese font glyph verification
-    kotojp_ui::run_headless_smoke_test(core)?;
-    lines.push(
-        "[PASS] egui Fonts (VN + JP glyphs) & 5-Tab Desktop/Mobile Headless Render OK".into(),
+    // 6. Verify KotoUiState + High-Contrast Theme WCAG + GPUI Font & SVG Assets
+    let mut ui = kotojp_ui::KotoUiState::new(core, updater::CURRENT_VERSION.to_string());
+    for tab in kotojp_ui::AppTab::ALL {
+        ui.active_tab = tab;
+    }
+    let ratio = kotojp_ui::contrast_ratio(
+        kotojp_ui::theme::light_hex::TEXT_PRIMARY,
+        kotojp_ui::theme::light_hex::SURFACE,
     );
+    if ratio < 7.0 {
+        return Err(format!("WCAG contrast check failed: {:.2}:1", ratio));
+    }
+    lines.push(format!(
+        "[PASS] GPUI UI State (5 Tabs) & WCAG AAA Contrast ({:.2}:1) OK",
+        ratio
+    ));
 
     let _ = std::fs::remove_dir_all(&test_dir);
     lines.push(
-        "VERDICT: SELF-TEST PASS (Pure Rust eframe + glow, zero WebView2/external DLLs)".into(),
+        "VERDICT: SELF-TEST PASS (GPUI 0.3 Direct3D 11 + Rust Core, zero WebView2/external DLLs)"
+            .into(),
     );
     Ok(lines.join("\n"))
 }

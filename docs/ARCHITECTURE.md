@@ -25,9 +25,9 @@ KotoJP follows a **shared-core, native-shell** architecture: all domain logic, p
 
 ## 2. Shared Rust UI & Desktop Client (`kotojp-ui/` + `apppc-rs/`)
 
-- **UI Framework:** Pure Rust `egui` (`eframe` + `glow` OpenGL renderer, multisampling 4x, zero WebView2 dependency).
-- **Fonts & Typography:** Embedded SIL OFL `Be Vietnam Pro` + `Noto Sans JP` with baseline calibration (`FontTweak`) so mixed Vietnamese/Japanese text and Furigana align accurately at any DPI.
-- **Icons & Components:** Normalized 24x24 vector icons painted directly on `egui::Painter`, responsive Desktop (`>= 840pt`) / Mobile (`< 840pt`) shell, interactive KanjiVG stroke animation canvas, and floating scrollbars.
+- **UI Framework:** Pure Rust **GPUI 0.3** (`gpui = "0.3.0"`, `gpui_platform = "0.3.0"`, `gpui-component = "1.0.0"`) rendered via native Windows Direct3D 11 shaders and DirectWrite text shaping, zero WebView2 dependency.
+- **Fonts & Typography:** Embedded SIL OFL `Be Vietnam Pro` + `Noto Sans JP` loaded via `cx.text_system().add_fonts(...)` so mixed Vietnamese/Japanese text and Furigana align accurately at any DPI.
+- **Icons, Canvas & Accessibility:** Embedded 24x24 SVG icons served via `KotoAssets` (`gpui::AssetSource`), GPU-accelerated `gpui::canvas` + `PathBuilder` for Pitch Accent contours and 60fps KanjiVG stroke playback/drawing, high-contrast Light/Dark themes meeting **WCAG 2.1 AA+/AAA**, and 16 headless `#[gpui::test]` full-flow UX/UI tests.
 - **Desktop Integrations (`apppc-rs/`):**
   - Portable `kotojp_data/kotojp.db` next to executable (with silent one-time migration from legacy `nihongo_data/nihongo.db`, plus LocalAppData and temp fallbacks).
   - Global Spotlight shortcut (`Ctrl+Shift+J`), System Tray menu (`tray-icon` + `muda`), and native file dialogs (`rfd`).
@@ -49,7 +49,7 @@ KotoJP follows a **shared-core, native-shell** architecture: all domain logic, p
 
 ## 4. Design System (`shared-design/`)
 
-- `tokens.json` — Aizome Indigo (`#4F46E5`) & Sakura Coral (`#F43F5E`) Light/Dark palettes, typography scale, spacing, and semantic colors.
+- `tokens.json` — WCAG 2.1 AA+/AAA High-Contrast Light/Dark palettes (`schemaVersion: 2`), typography scale, spacing, and semantic colors enforced by automated contrast unit tests on both Rust (`kotojp-ui`) and Android (`KotoJpUnitTest`).
 - `generate_icons.py` — Generates 24x24 UI SVGs, Windows `icon.ico` + tray icons (`apppc-rs/icons/`), and Android Adaptive Icons (`mipmap-anydpi-v26`, `mipmap-*`, `drawable/ic_ui_*.xml`).
 
 ---

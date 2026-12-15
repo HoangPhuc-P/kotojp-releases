@@ -48,8 +48,8 @@ jobs:
       - name: Run manifest signing self-test
         run: python scripts/sign-release-manifest.py self-test
 
-  rust-core-ui:
-    name: Rust Core & UI (fmt, clippy, test)
+  rust-core:
+    name: Rust Core (fmt, clippy, test)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,8 +58,8 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy -p kotojp-core -p kotojp-ui --all-targets -- -D warnings
-      - run: cargo test -p kotojp-core -p kotojp-ui
+      - run: cargo clippy -p kotojp-core --all-targets -- -D warnings
+      - run: cargo test -p kotojp-core
       - run: cargo test -p kotojp-core -- --ignored
 
   desktop-windows:

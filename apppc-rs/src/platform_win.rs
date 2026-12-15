@@ -5,7 +5,8 @@ use kotojp_core::KotoJpCore;
 use kotojp_ui::platform::{PlatformBridge, PlatformEvent, UpdateAvailableInfo, UpdateProgressInfo};
 use muda::{Menu, MenuEvent, MenuItem};
 use std::path::{Path, PathBuf};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 use tray_icon::{Icon as TrayIconImg, TrayIcon, TrayIconBuilder};
 
 fn is_dir_writable(dir: &PathBuf) -> bool {
@@ -24,14 +25,14 @@ fn is_dir_writable(dir: &PathBuf) -> bool {
 /// Resolve the portable data directory (`kotojp_data/` next to the executable,
 /// with LocalAppData and Temp fallbacks) and silently migrate any legacy v2 DB.
 pub fn resolve_data_dir() -> PathBuf {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(parent) = exe.parent() {
-            let target = parent.join("kotojp_data");
-            let legacy = parent.join("nihongo_data");
-            migrate_legacy_dir(&legacy, &target);
-            if is_dir_writable(&target) {
-                return target;
-            }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(parent) = exe.parent()
+    {
+        let target = parent.join("kotojp_data");
+        let legacy = parent.join("nihongo_data");
+        migrate_legacy_dir(&legacy, &target);
+        if is_dir_writable(&target) {
+            return target;
         }
     }
 
@@ -56,17 +57,6 @@ fn migrate_legacy_dir(legacy_dir: &Path, new_dir: &Path) {
     }
 }
 
-pub fn load_window_icon() -> Option<egui::IconData> {
-    let bytes = include_bytes!("../icons/icon.png");
-    let img = image::load_from_memory(bytes).ok()?.into_rgba8();
-    let (width, height) = img.dimensions();
-    Some(egui::IconData {
-        rgba: img.into_raw(),
-        width,
-        height,
-    })
-}
-
 struct TtsRequest {
     text: String,
     rate: f32,
@@ -75,27 +65,27 @@ struct TtsRequest {
 pub struct WindowsSystemHooks {
     _tray: Option<TrayIcon>,
     _hotkey_mgr: Option<GlobalHotKeyManager>,
-    hotkey_id: Option<u32>,
 }
 
 impl WindowsSystemHooks {
-    pub fn init() -> Self {
+    /// Initialize Windows Tray icon + `Ctrl+Shift+J` global hotkey and forward events into `ev_tx`.
+    pub fn init(ev_tx: mpsc::Sender<PlatformEvent>) -> Self {
         let mut tray = None;
         let open_i = MenuItem::with_id("open", "Mở KotoJP", true, None);
         let spot_i = MenuItem::with_id("spotlight", "Tra nhanh (Ctrl+Shift+J)", true, None);
         let quit_i = MenuItem::with_id("quit", "Thoát", true, None);
-        if let Ok(menu) = Menu::with_items(&[&open_i, &spot_i, &quit_i]) {
-            if let Ok(img) = image::load_from_memory(include_bytes!("../icons/tray-icon.png")) {
-                let rgba = img.into_rgba8();
-                let (w, h) = rgba.dimensions();
-                if let Ok(icon) = TrayIconImg::from_rgba(rgba.into_raw(), w, h) {
-                    tray = TrayIconBuilder::new()
-                        .with_menu(Box::new(menu))
-                        .with_tooltip("KotoJP (Ctrl+Shift+J)")
-                        .with_icon(icon)
-                        .build()
-                        .ok();
-                }
+        if let Ok(menu) = Menu::with_items(&[&open_i, &spot_i, &quit_i])
+            && let Ok(img) = image::load_from_memory(include_bytes!("../icons/tray-icon.png"))
+        {
+            let rgba = img.into_rgba8();
+            let (w, h) = rgba.dimensions();
+            if let Ok(icon) = TrayIconImg::from_rgba(rgba.into_raw(), w, h) {
+                tray = TrayIconBuilder::new()
+                    .with_menu(Box::new(menu))
+                    .with_tooltip("KotoJP (Ctrl+Shift+J)")
+                    .with_icon(icon)
+                    .build()
+                    .ok();
             }
         }
 
@@ -109,43 +99,37 @@ impl WindowsSystemHooks {
             }
         }
 
+        std::thread::spawn(move || {
+            loop {
+                if let Some(hk_id) = hotkey_id {
+                    while let Ok(ev) = GlobalHotKeyEvent::receiver().try_recv() {
+                        if ev.id == hk_id && ev.state == global_hotkey::HotKeyState::Pressed {
+                            let _ = ev_tx.send(PlatformEvent::OpenSpotlight);
+                        }
+                    }
+                }
+                while let Ok(ev) = MenuEvent::receiver().try_recv() {
+                    match ev.id.0.as_str() {
+                        "open" => {
+                            let _ = ev_tx.send(PlatformEvent::ActivateWindow);
+                        }
+                        "spotlight" => {
+                            let _ = ev_tx.send(PlatformEvent::OpenSpotlight);
+                        }
+                        "quit" => {
+                            let _ = ev_tx.send(PlatformEvent::QuitApp);
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(60));
+            }
+        });
+
         Self {
             _tray: tray,
             _hotkey_mgr: hotkey_mgr,
-            hotkey_id,
-        }
-    }
-
-    pub fn poll_actions(&self, ctx: &egui::Context, ev_tx: &mpsc::Sender<PlatformEvent>) {
-        if let Some(hk_id) = self.hotkey_id {
-            while let Ok(ev) = GlobalHotKeyEvent::receiver().try_recv() {
-                if ev.id == hk_id && ev.state == global_hotkey::HotKeyState::Pressed {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-                    let _ = ev_tx.send(PlatformEvent::OpenSpotlight);
-                }
-            }
-        }
-
-        while let Ok(ev) = MenuEvent::receiver().try_recv() {
-            match ev.id.0.as_str() {
-                "open" => {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-                }
-                "spotlight" => {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-                    let _ = ev_tx.send(PlatformEvent::OpenSpotlight);
-                }
-                "quit" => {
-                    std::process::exit(0);
-                }
-                _ => {}
-            }
         }
     }
 }
@@ -184,7 +168,6 @@ impl WindowsPlatformBridge {
 fn tts_worker_loop(rx: mpsc::Receiver<TtsRequest>) {
     let mut current_child: Option<std::process::Child> = None;
     while let Ok(mut req) = rx.recv() {
-        // Coalesce rapid clicks so only the latest phrase speaks
         while let Ok(newer) = rx.try_recv() {
             req = newer;
         }
@@ -264,18 +247,13 @@ impl PlatformBridge for WindowsPlatformBridge {
         Ok(Some((name, content)))
     }
 
-    fn copy_to_clipboard(&self, ctx: &egui::Context, text: &str) {
-        ctx.copy_text(text.to_owned());
-    }
-
     fn app_version(&self) -> String {
         updater::CURRENT_VERSION.to_string()
     }
 
-    fn trigger_check_update(&self, ctx: &egui::Context) {
+    fn trigger_check_update(&self) {
         let updater = Arc::clone(&self.updater);
         let tx = self.ev_tx.clone();
-        let ctx_c = ctx.clone();
         self.rt.spawn(async move {
             let res = updater::check_for_update(&updater)
                 .await
@@ -288,17 +266,14 @@ impl PlatformBridge for WindowsPlatformBridge {
                     up_to_date: r.up_to_date,
                 });
             let _ = tx.send(PlatformEvent::UpdateCheckDone(res));
-            ctx_c.request_repaint();
         });
     }
 
-    fn trigger_install_update(&self, ctx: &egui::Context, core: Arc<KotoJpCore>) {
+    fn trigger_install_update(&self, core: Arc<KotoJpCore>) {
         let updater = Arc::clone(&self.updater);
         let tx = self.ev_tx.clone();
-        let ctx_c = ctx.clone();
         self.rt.spawn(async move {
             let tx_p = tx.clone();
-            let ctx_p = ctx_c.clone();
             let cb = Arc::new(move |ev: updater::UpdateProgressEvent| {
                 let _ = tx_p.send(PlatformEvent::UpdateProgress(UpdateProgressInfo {
                     stage: ev.stage,
@@ -307,22 +282,18 @@ impl PlatformBridge for WindowsPlatformBridge {
                     percent: ev.percent,
                     message: ev.message,
                 }));
-                ctx_p.request_repaint();
             });
             if let Err(err) = updater::download_and_apply_update(core, &updater, cb).await {
                 let _ = tx.send(PlatformEvent::UpdateInstallError(err));
-                ctx_c.request_repaint();
             }
         });
     }
 
-    fn trigger_lan_sync_peer(&self, ctx: &egui::Context, core: Arc<KotoJpCore>, peer_addr: String) {
+    fn trigger_lan_sync_peer(&self, core: Arc<KotoJpCore>, peer_addr: String) {
         let tx = self.ev_tx.clone();
-        let ctx_c = ctx.clone();
         std::thread::spawn(move || {
             let res = core.sync_with_peer(peer_addr).map_err(|e| e.to_string());
             let _ = tx.send(PlatformEvent::LanSyncDone(res));
-            ctx_c.request_repaint();
         });
     }
 

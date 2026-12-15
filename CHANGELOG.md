@@ -9,6 +9,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ---
 
+## [2.6.0] - 2026-12-15
+
+### Added
+- **GPUI 0.3 Native Desktop UI (`kotojp-ui` + `apppc-rs`):**
+  - Migrated PC Desktop UI from `egui` (`eframe` + `glow`) to **`gpui 0.3.0`** + **`gpui_platform 0.3.0`** + **`gpui-component 1.0.0`**, rendered natively with Windows Direct3D 11 shaders and DirectWrite text shaping.
+  - Added integrated `TitleBar` + `Root` window chrome (eliminating duplicate app title in the sidebar corner), 224px sidebar across 5 unified tabs (`Hôm nay`, `Tra cứu`, `Luyện tập`, `Khóa học`, `Thống kê`), IME-aware `InputState` controls, `KotoAssets` (`AssetSource`) serving all 28+ SVG icons, and GPU `canvas` + `PathBuilder` rendering for Pitch Accent contours and 60fps KanjiVG stroke playback/drawing.
+- **Full 16-Scenario E2E GPUI UX/UI Test Suite (`kotojp-ui/tests/e2e_ux_flows.rs`):**
+  - Automated `#[gpui::test]` coverage from basic to detailed user flows: first-run daily goal onboarding, 5-tab rendering + DirectWrite VN/JP glyphs + SVG loading, Light/Dark theme persistence, FTS5 multi-mode search, filters/toggles/TTS `1.0x`/`0.7x`, confusable pairs & offline assistant, handwriting lookup modal, Kanji click-to-write cross-navigation, full FSRS Flashcard cycle + shortcuts, all 4 Quiz modes, live Romaji->Kana IME typing, KanjiVG stroke scoring + animation, Courses & Kanji N3 cross-navigation, Leech review + LAN Wi-Fi sync events, `.kotojp` Backup/Restore + Ed25519 Auto-Updater state machine, and Spotlight (`Ctrl+Shift+J` / `Ctrl+K` / `Esc`).
+
+### Changed
+- **WCAG 2.1 AA+/AAA High-Contrast Design System (PC ↔ Android 1:1):**
+  - Upgraded [shared-design/tokens.json](shared-design/tokens.json) (`schemaVersion: 2`) for sharp Light/Dark surface separation, `>= 7.0:1` primary/secondary text contrast, `>= 5.5:1` interactive semantic pills/buttons, and `>= 3.5:1`–`4.5:1` crisp borders.
+  - Synchronized PC ([theme.rs](kotojp-ui/src/theme.rs)) and Android Jetpack Compose ([Theme.kt](appandroid-kt/app/src/main/java/vn/kotojp/app/ui/theme/Theme.kt), `LocalKotoColors`, full-opacity `kotoCardBorder()`, high-contrast FSRS `OutlinedButton`s, and updated screens), enforced by automated WCAG contrast tests in both Rust and Kotlin (`KotoJpUnitTest`).
+
+---
+
 ## [2.5.0] - 2026-12-14
 
 ### Added

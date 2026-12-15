@@ -1,341 +1,400 @@
-use crate::components::{koto_button, koto_kanji_canvas, koto_search_input, ButtonVariant};
-use crate::fonts::{family_bold, family_jp};
-use crate::icons::UiIcon;
-use crate::state::{AppTab, DictSubMode, KotoUiState};
+use crate::app::KotoAppView;
+use crate::assets::{FONT_JP_FAMILY, FONT_UI_FAMILY, icons};
+use crate::components::{
+    ButtonVariant, KanjiCanvasConfig, koto_button, render_kanji_canvas_box, to_kanjivg_point,
+};
 use crate::theme::KotoTheme;
-use egui::{vec2, Align2, Color32, CornerRadius, FontId, Id, Margin, RichText, ScrollArea, Stroke};
+use gpui::{
+    AnyElement, BoxShadow, Context, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    StatefulInteractiveElement, Styled, Window, div, hsla, point, px,
+};
+use gpui_component::input::Input;
+use gpui_component::scroll::ScrollableElement;
 
-pub fn render_overlays(ctx: &egui::Context, state: &mut KotoUiState, theme: &KotoTheme) {
-    if state.spotlight_open {
-        render_spotlight_modal(ctx, state, theme);
+pub fn render_overlays(
+    app: &mut KotoAppView,
+    theme: &KotoTheme,
+    window: &mut Window,
+    cx: &mut Context<KotoAppView>,
+) -> Vec<AnyElement> {
+    let mut out = Vec::new();
+    if app.state.spotlight_open {
+        out.push(render_spotlight_modal(app, theme, window, cx));
     }
-    if state.hw_open {
-        render_handwriting_modal(ctx, state, theme);
+    if app.state.hw_open {
+        out.push(render_handwriting_modal(app, theme, cx));
     }
+    out
 }
 
-fn render_spotlight_modal(ctx: &egui::Context, state: &mut KotoUiState, theme: &KotoTheme) {
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        state.spotlight_open = false;
-        return;
+fn render_spotlight_modal(
+    app: &mut KotoAppView,
+    theme: &KotoTheme,
+    window: &mut Window,
+    cx: &mut Context<KotoAppView>,
+) -> AnyElement {
+    if app.state.spotlight_just_opened {
+        app.state.spotlight_just_opened = false;
+        let q = app.state.spotlight_query.clone();
+        app.spotlight_search_input.update(cx, |inp, cx| {
+            inp.set_value(q, window, cx);
+            inp.focus(window, cx);
+        });
     }
 
-    let screen = ctx.screen_rect();
-    egui::Area::new(Id::new("spotlight_backdrop"))
-        .order(egui::Order::Foreground)
-        .fixed_pos(screen.min)
-        .show(ctx, |ui| {
-            let (rect, resp) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
-            ui.painter()
-                .rect_filled(rect, CornerRadius::ZERO, Color32::from_black_alpha(120));
-            if resp.clicked() {
-                state.spotlight_open = false;
-            }
-        });
+    let mut results_col = div()
+        .id("spotlight-results-scroll")
+        .max_h(px(330.0))
+        .overflow_y_scrollbar()
+        .flex()
+        .flex_col()
+        .gap(px(8.0));
 
-    let modal_w = (screen.width() - 32.0).min(580.0);
-    egui::Window::new("Tra nhanh")
-        .id(Id::new("spotlight_window"))
-        .title_bar(false)
-        .resizable(false)
-        .collapsible(false)
-        .order(egui::Order::Tooltip)
-        .anchor(Align2::CENTER_TOP, vec2(0.0, 72.0))
-        .fixed_size(vec2(modal_w, 420.0))
-        .frame(
-            egui::Frame::new()
-                .fill(theme.surface)
-                .stroke(Stroke::new(1.5_f32, theme.border_strong))
-                .corner_radius(CornerRadius::same(18))
-                .inner_margin(Margin::same(16)),
-        )
-        .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("Tra nhanh")
-                        .font(FontId::new(16.0, family_bold()))
-                        .color(theme.text_primary),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if koto_button(
-                        ui,
-                        Some(UiIcon::Close),
-                        "Esc",
-                        ButtonVariant::Ghost,
-                        28.0,
-                        theme,
+    if app.state.spotlight_results.is_empty() {
+        results_col = results_col.child(
+            div()
+                .py(px(28.0))
+                .flex()
+                .justify_center()
+                .font_family(FONT_UI_FAMILY)
+                .text_size(px(14.0))
+                .text_color(theme.text_muted)
+                .child("Không tìm thấy từ phù hợp"),
+        );
+    } else {
+        for (idx, v) in app.state.spotlight_results.iter().enumerate() {
+            let vc = v.clone();
+            results_col = results_col.child(
+                div()
+                    .id(("spotlight-item", idx))
+                    .p(px(10.0))
+                    .rounded(px(12.0))
+                    .bg(theme.surface_var)
+                    .border_1()
+                    .border_color(theme.border_strong)
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(theme.primary).bg(theme.primary_soft))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.state.select_spotlight_vocab(vc.clone());
+                        cx.notify();
+                    }))
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .font_family(FONT_JP_FAMILY)
+                                    .text_size(px(18.0))
+                                    .font_weight(gpui::FontWeight::BOLD)
+                                    .text_color(theme.text_primary)
+                                    .child(v.kanji.clone()),
+                            )
+                            .child(
+                                div()
+                                    .font_family(FONT_JP_FAMILY)
+                                    .text_size(px(13.5))
+                                    .font_weight(gpui::FontWeight::BOLD)
+                                    .text_color(theme.primary)
+                                    .child(v.hiragana.clone()),
+                            ),
                     )
-                    .clicked()
-                    {
-                        state.spotlight_open = false;
-                    }
-                });
-            });
-            ui.add_space(8.0);
+                    .child(
+                        div()
+                            .font_family(FONT_UI_FAMILY)
+                            .text_size(px(13.0))
+                            .text_color(theme.text_secondary)
+                            .child(v.meaning.clone()),
+                    ),
+            );
+        }
+    }
 
-            let input_id = Id::new("spotlight_search_input");
-            if state.spotlight_just_opened {
-                ui.memory_mut(|m| m.request_focus(input_id));
-                state.spotlight_just_opened = false;
-            }
-
-            if koto_search_input(
-                ui,
-                input_id,
-                &mut state.spotlight_query,
-                "Gõ Kanji, Hiragana, Romaji hoặc nghĩa tiếng Việt...",
-                theme,
-            ) {
-                state.spotlight_results = state
-                    .core
-                    .search_vocab(state.spotlight_query.clone(), -1, 0, 12)
-                    .unwrap_or_default();
-            }
-
-            ui.add_space(10.0);
-
-            ScrollArea::vertical()
-                .id_salt("spotlight_results_scroll")
-                .max_height(310.0)
-                .show(ui, |ui| {
-                    if state.spotlight_results.is_empty() {
-                        ui.add_space(24.0);
-                        ui.vertical_centered(|ui| {
-                            ui.label(
-                                RichText::new("Không tìm thấy từ phù hợp")
-                                    .size(13.5)
-                                    .color(theme.text_muted),
-                            );
-                        });
-                        return;
-                    }
-
-                    let mut chosen = None;
-                    for v in &state.spotlight_results {
-                        let resp = egui::Frame::new()
-                            .fill(theme.surface_var)
-                            .stroke(Stroke::new(1.0_f32, theme.border))
-                            .corner_radius(CornerRadius::same(12))
-                            .inner_margin(Margin::symmetric(12, 8))
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                ui.horizontal(|ui| {
-                                    ui.label(
-                                        RichText::new(&v.kanji)
-                                            .font(FontId::new(18.0, family_jp()))
-                                            .color(theme.text_primary),
-                                    );
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            ui.label(
-                                                RichText::new(&v.hiragana)
-                                                    .font(FontId::new(13.0, family_jp()))
-                                                    .color(theme.primary),
-                                            );
-                                        },
-                                    );
-                                });
-                                ui.label(
-                                    RichText::new(&v.meaning)
-                                        .size(12.5)
-                                        .color(theme.text_secondary),
-                                );
-                            })
-                            .response
-                            .interact(egui::Sense::click())
-                            .on_hover_cursor(egui::CursorIcon::PointingHand);
-
-                        if resp.clicked() {
-                            chosen = Some(v.clone());
-                        }
-                        ui.add_space(6.0);
-                    }
-
-                    if let Some(v) = chosen {
-                        state.spotlight_open = false;
-                        state.select_vocab(v);
-                        state.dict_mode = DictSubMode::Vocab;
-                        state.active_tab = AppTab::Dictionary;
-                    }
-                });
-        });
+    div()
+        .id("spotlight-backdrop")
+        .absolute()
+        .inset_0()
+        .bg(hsla(0.0, 0.0, 0.0, 0.56))
+        .flex()
+        .flex_col()
+        .items_center()
+        .pt(px(72.0))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, _, cx| {
+                this.state.spotlight_open = false;
+                cx.notify();
+            }),
+        )
+        .child(
+            div()
+                .id("spotlight-modal")
+                .w(px(590.0))
+                .bg(theme.surface)
+                .border_2()
+                .border_color(theme.border_strong)
+                .rounded(px(18.0))
+                .p(px(18.0))
+                .shadow(vec![BoxShadow {
+                    color: hsla(0.0, 0.0, 0.0, 0.35),
+                    offset: point(px(0.0), px(12.0)),
+                    blur_radius: px(32.0),
+                    spread_radius: px(0.0),
+                    inset: false,
+                }])
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .flex()
+                .flex_col()
+                .gap(px(12.0))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(16.5))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child("Tra nhanh (Ctrl+Shift+J / Ctrl+K)"),
+                        )
+                        .child(
+                            koto_button(
+                                "spotlight-close",
+                                Some(icons::CLOSE),
+                                "Esc",
+                                ButtonVariant::Ghost,
+                                28.0,
+                                theme,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.state.spotlight_open = false;
+                                cx.notify();
+                            })),
+                        ),
+                )
+                .child(Input::new(&app.spotlight_search_input).cleanable(true))
+                .child(results_col),
+        )
+        .into_any_element()
 }
 
-fn render_handwriting_modal(ctx: &egui::Context, state: &mut KotoUiState, theme: &KotoTheme) {
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        state.hw_open = false;
-        return;
+fn render_handwriting_modal(
+    app: &mut KotoAppView,
+    theme: &KotoTheme,
+    cx: &mut Context<KotoAppView>,
+) -> AnyElement {
+    let canvas_size = 240.0_f32;
+    let canvas_el = render_kanji_canvas_box(
+        KanjiCanvasConfig {
+            id: "hw-modal-canvas".into(),
+            size_px: canvas_size,
+            ref_strokes_svg: vec![],
+            highlight_stroke_idx: None,
+            anim_progress: None,
+            user_strokes: app.state.hw_strokes.clone(),
+            active_stroke: app.hw_active_stroke.clone(),
+            bounds_out: app.hw_canvas_bounds.clone(),
+        },
+        theme,
+        cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+            let bounds = *this.hw_canvas_bounds.borrow();
+            this.hw_drawing = true;
+            this.hw_active_stroke.clear();
+            this.hw_active_stroke
+                .push(to_kanjivg_point(ev.position, bounds.origin, canvas_size));
+            cx.notify();
+        }),
+        cx.listener(move |this, ev: &gpui::MouseMoveEvent, _, cx| {
+            if this.hw_drawing {
+                let bounds = *this.hw_canvas_bounds.borrow();
+                this.hw_active_stroke.push(to_kanjivg_point(
+                    ev.position,
+                    bounds.origin,
+                    canvas_size,
+                ));
+                cx.notify();
+            }
+        }),
+        cx.listener(|this, _: &gpui::MouseUpEvent, _, cx| {
+            if this.hw_drawing {
+                this.hw_drawing = false;
+                let stroke = std::mem::take(&mut this.hw_active_stroke);
+                this.state.add_hw_stroke(stroke);
+                cx.notify();
+            }
+        }),
+    );
+
+    let mut cand_list = div().flex().flex_col().gap(px(8.0)).flex_1();
+    if app.state.hw_candidates.is_empty() {
+        cand_list = cand_list.child(
+            div()
+                .font_family(FONT_UI_FAMILY)
+                .text_size(px(13.5))
+                .text_color(theme.text_muted)
+                .child("Hãy vẽ từng nét chữ Kanji vào ô bên trái."),
+        );
+    } else {
+        for (ci, c) in app.state.hw_candidates.iter().enumerate() {
+            let k_str = c.kanji.clone();
+            cand_list = cand_list.child(
+                koto_button(
+                    ("hw-cand", ci),
+                    None,
+                    format!("{} · {} ({:.0}%)", c.kanji, c.hanviet, c.score * 100.0_f32),
+                    ButtonVariant::Secondary,
+                    36.0,
+                    theme,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.state.pick_hw_candidate(k_str.clone());
+                    this.sync_inputs_from_state(window, cx);
+                    cx.notify();
+                })),
+            );
+        }
     }
 
-    let screen = ctx.screen_rect();
-    egui::Area::new(Id::new("hw_backdrop"))
-        .order(egui::Order::Foreground)
-        .fixed_pos(screen.min)
-        .show(ctx, |ui| {
-            let (rect, resp) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
-            ui.painter()
-                .rect_filled(rect, CornerRadius::ZERO, Color32::from_black_alpha(120));
-            if resp.clicked() {
-                state.hw_open = false;
-            }
-        });
-
-    let modal_w = (screen.width() - 32.0).min(540.0);
-    egui::Window::new("Vẽ tay tra Kanji")
-        .id(Id::new("hw_window"))
-        .title_bar(false)
-        .resizable(false)
-        .collapsible(false)
-        .order(egui::Order::Tooltip)
-        .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
-        .fixed_size(vec2(modal_w, 340.0))
-        .frame(
-            egui::Frame::new()
-                .fill(theme.surface)
-                .stroke(Stroke::new(1.5_f32, theme.border_strong))
-                .corner_radius(CornerRadius::same(18))
-                .inner_margin(Margin::same(18)),
+    div()
+        .id("hw-backdrop")
+        .absolute()
+        .inset_0()
+        .bg(hsla(0.0, 0.0, 0.0, 0.56))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, _, cx| {
+                this.state.hw_open = false;
+                cx.notify();
+            }),
         )
-        .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("Vẽ tay tra cứu Kanji")
-                        .font(FontId::new(16.0, family_bold()))
-                        .color(theme.text_primary),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if koto_button(
-                        ui,
-                        Some(UiIcon::Close),
-                        "Đóng",
-                        ButtonVariant::Ghost,
-                        28.0,
-                        theme,
-                    )
-                    .clicked()
-                    {
-                        state.hw_open = false;
-                    }
-                });
-            });
-            ui.add_space(10.0);
-
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 16.0;
-                ui.vertical(|ui| {
-                    let completed = koto_kanji_canvas(
-                        ui,
-                        Id::new("hw_modal_canvas"),
-                        230.0,
-                        &mut state.hw_strokes,
-                        &[],
-                        None,
-                        None,
-                        theme,
-                    );
-                    if completed {
-                        state.hw_candidates = state
-                            .core
-                            .recognize_handwriting(state.hw_strokes.clone(), 6)
-                            .unwrap_or_default();
-                    }
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        if koto_button(
-                            ui,
-                            None,
-                            "Hoàn tác nét",
-                            ButtonVariant::Secondary,
-                            30.0,
-                            theme,
+        .child(
+            div()
+                .id("hw-modal")
+                .w(px(560.0))
+                .bg(theme.surface)
+                .border_2()
+                .border_color(theme.border_strong)
+                .rounded(px(18.0))
+                .p(px(20.0))
+                .shadow(vec![BoxShadow {
+                    color: hsla(0.0, 0.0, 0.0, 0.35),
+                    offset: point(px(0.0), px(12.0)),
+                    blur_radius: px(32.0),
+                    spread_radius: px(0.0),
+                    inset: false,
+                }])
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .flex()
+                .flex_col()
+                .gap(px(12.0))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(16.5))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child("Vẽ tay tra cứu Kanji"),
                         )
-                        .clicked()
-                        {
-                            state.hw_strokes.pop();
-                            state.hw_candidates = if state.hw_strokes.is_empty() {
-                                vec![]
-                            } else {
-                                state
-                                    .core
-                                    .recognize_handwriting(state.hw_strokes.clone(), 6)
-                                    .unwrap_or_default()
-                            };
-                        }
-                        if koto_button(
-                            ui,
-                            Some(UiIcon::Trash),
-                            "Xóa bảng",
-                            ButtonVariant::Secondary,
-                            30.0,
-                            theme,
+                        .child(
+                            koto_button(
+                                "hw-close-btn",
+                                Some(icons::CLOSE),
+                                "Đóng",
+                                ButtonVariant::Ghost,
+                                28.0,
+                                theme,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.state.hw_open = false;
+                                cx.notify();
+                            })),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_start()
+                        .gap(px(18.0))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(10.0))
+                                .child(canvas_el)
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_row()
+                                        .gap(px(8.0))
+                                        .child(
+                                            koto_button(
+                                                "hw-undo-btn",
+                                                None,
+                                                "Hoàn tác nét",
+                                                ButtonVariant::Secondary,
+                                                32.0,
+                                                theme,
+                                            )
+                                            .on_click(
+                                                cx.listener(|this, _, _, cx| {
+                                                    this.state.undo_hw_stroke();
+                                                    cx.notify();
+                                                }),
+                                            ),
+                                        )
+                                        .child(
+                                            koto_button(
+                                                "hw-clear-btn",
+                                                Some(icons::TRASH),
+                                                "Xóa hết",
+                                                ButtonVariant::Secondary,
+                                                32.0,
+                                                theme,
+                                            )
+                                            .on_click(
+                                                cx.listener(|this, _, _, cx| {
+                                                    this.state.clear_hw();
+                                                    cx.notify();
+                                                }),
+                                            ),
+                                        ),
+                                ),
                         )
-                        .clicked()
-                        {
-                            state.hw_strokes.clear();
-                            state.hw_candidates.clear();
-                        }
-                    });
-                });
-
-                ui.vertical(|ui| {
-                    ui.label(
-                        RichText::new("Gợi ý chữ nhận diện:")
-                            .size(12.5)
-                            .color(theme.text_muted),
-                    );
-                    ui.add_space(6.0);
-                    if state.hw_candidates.is_empty() {
-                        ui.label(
-                            RichText::new("Vẽ từng nét vào ô bên trái để tìm chữ Kanji.")
-                                .size(13.0)
-                                .color(theme.text_secondary),
-                        );
-                    } else {
-                        for c in state.hw_candidates.clone() {
-                            let resp = egui::Frame::new()
-                                .fill(theme.surface_var)
-                                .stroke(Stroke::new(1.0_f32, theme.border))
-                                .corner_radius(CornerRadius::same(10))
-                                .inner_margin(Margin::symmetric(10, 6))
-                                .show(ui, |ui| {
-                                    ui.set_width(ui.available_width());
-                                    ui.horizontal(|ui| {
-                                        ui.label(
-                                            RichText::new(&c.kanji)
-                                                .font(FontId::new(22.0, family_jp()))
-                                                .color(theme.primary),
-                                        );
-                                        ui.vertical(|ui| {
-                                            ui.label(
-                                                RichText::new(&c.hanviet)
-                                                    .font(FontId::new(12.5, family_bold()))
-                                                    .color(theme.text_primary),
-                                            );
-                                            ui.label(
-                                                RichText::new(&c.meaning_vi)
-                                                    .size(11.5)
-                                                    .color(theme.text_muted),
-                                            );
-                                        });
-                                    });
-                                })
-                                .response
-                                .interact(egui::Sense::click())
-                                .on_hover_cursor(egui::CursorIcon::PointingHand);
-
-                            if resp.clicked() {
-                                state.search_query = c.kanji;
-                                state.lesson_filter = -1;
-                                state.dict_mode = DictSubMode::Vocab;
-                                state.reload_vocab_search();
-                                state.active_tab = AppTab::Dictionary;
-                                state.hw_open = false;
-                            }
-                            ui.add_space(4.0);
-                        }
-                    }
-                });
-            });
-        });
+                        .child(
+                            div()
+                                .flex_1()
+                                .flex()
+                                .flex_col()
+                                .gap(px(8.0))
+                                .child(
+                                    div()
+                                        .font_family(FONT_UI_FAMILY)
+                                        .text_size(px(13.5))
+                                        .font_weight(gpui::FontWeight::BOLD)
+                                        .text_color(theme.text_secondary)
+                                        .child("Gợi ý nhận diện:"),
+                                )
+                                .child(cand_list),
+                        ),
+                ),
+        )
+        .into_any_element()
 }

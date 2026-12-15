@@ -337,14 +337,21 @@ private fun FlashcardSubScreen(state: UiState, vm: KotoJpViewModel, navNonce: In
             }
         } else {
             val p = preview
+            val kotoColors = vn.kotojp.app.ui.theme.LocalKotoColors.current
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    Triple(ReviewRating.AGAIN, "Quên rồi" to (p?.againLabel ?: ""), FsrsAgain),
-                    Triple(ReviewRating.HARD, "Hơi khó" to (p?.hardLabel ?: ""), FsrsHard),
-                    Triple(ReviewRating.GOOD, "Nhớ tốt" to (p?.goodLabel ?: ""), FsrsGood),
-                    Triple(ReviewRating.EASY, "Quá dễ" to (p?.easyLabel ?: ""), FsrsEasy)
-                ).forEach { (rating, labels, color) ->
-                    Button(
+                    listOf(ReviewRating.AGAIN, "Quên rồi", p?.againLabel ?: "", kotoColors.againBg, kotoColors.againFg, kotoColors.againColor),
+                    listOf(ReviewRating.HARD, "Hơi khó", p?.hardLabel ?: "", kotoColors.hardBg, kotoColors.hardFg, kotoColors.hardColor),
+                    listOf(ReviewRating.GOOD, "Nhớ tốt", p?.goodLabel ?: "", kotoColors.goodBg, kotoColors.goodFg, kotoColors.goodColor),
+                    listOf(ReviewRating.EASY, "Quá dễ", p?.easyLabel ?: "", kotoColors.easyBg, kotoColors.easyFg, kotoColors.easyColor)
+                ).forEach { entry ->
+                    val rating = entry[0] as ReviewRating
+                    val title = entry[1] as String
+                    val sub = entry[2] as String
+                    val bgCol = entry[3] as Color
+                    val fgCol = entry[4] as Color
+                    val borderCol = entry[5] as Color
+                    OutlinedButton(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             vm.submitReview(card.id, rating)
@@ -353,18 +360,20 @@ private fun FlashcardSubScreen(state: UiState, vm: KotoJpViewModel, navNonce: In
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 54.dp),
+                            .heightIn(min = 56.dp),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
+                        border = BorderStroke(1.5.dp, borderCol),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = bgCol, contentColor = fgCol),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(labels.first, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                            if (labels.second.isNotBlank()) {
+                            Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = fgCol, maxLines = 1, softWrap = false)
+                            if (sub.isNotBlank()) {
                                 Text(
-                                    labels.second,
+                                    sub,
                                     fontSize = 10.sp,
-                                    color = Color.White.copy(alpha = 0.9f),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = fgCol,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
@@ -483,17 +492,24 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
                     q.options.forEachIndexed { oIdx, opt ->
                         val isCorrect = oIdx == q.correctIndex
                         val isChosen = oIdx == selectedIdx
+                        val kotoColors = vn.kotojp.app.ui.theme.LocalKotoColors.current
                         val borderColor = when {
-                            !answered -> MaterialTheme.colorScheme.outline
-                            isCorrect -> FsrsGood
-                            isChosen -> FsrsAgain
+                            !answered -> kotoColors.borderStrong
+                            isCorrect -> kotoColors.goodColor
+                            isChosen -> kotoColors.againColor
                             else -> MaterialTheme.colorScheme.outlineVariant
                         }
                         val bgColor = when {
-                            !answered -> Color.Transparent
-                            isCorrect -> FsrsGood.copy(alpha = 0.14f)
-                            isChosen -> FsrsAgain.copy(alpha = 0.14f)
+                            !answered -> MaterialTheme.colorScheme.surfaceVariant
+                            isCorrect -> kotoColors.goodBg
+                            isChosen -> kotoColors.againBg
                             else -> Color.Transparent
+                        }
+                        val fgText = when {
+                            !answered -> MaterialTheme.colorScheme.onSurface
+                            isCorrect -> kotoColors.goodFg
+                            isChosen -> kotoColors.againFg
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
                         OutlinedButton(
                             onClick = {
@@ -531,7 +547,8 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
                                     text = opt,
                                     modifier = Modifier.weight(1f),
                                     textAlign = TextAlign.Start,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = fgText
                                 )
                             }
                         }
@@ -634,11 +651,12 @@ private fun TypingSubScreen(state: UiState, vm: KotoJpViewModel) {
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp)
                 )
+                val matchCol = vn.kotojp.app.ui.theme.LocalKotoColors.current.goodColor
                 Text(
                     text = if (matched) "Chính xác! IME: $kana ✓" else "IME: $kana",
                     fontSize = 18.sp,
                     fontWeight = if (matched) FontWeight.Bold else FontWeight.Medium,
-                    color = if (matched) FsrsGood else MaterialTheme.colorScheme.primary
+                    color = if (matched) matchCol else MaterialTheme.colorScheme.primary
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(

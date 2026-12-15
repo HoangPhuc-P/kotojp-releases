@@ -43,9 +43,8 @@ import androidx.compose.ui.unit.sp
 import vn.kotojp.app.R
 import vn.kotojp.app.UiState
 import vn.kotojp.app.ui.components.Heatmap30Days
+import vn.kotojp.app.ui.theme.IndigoButtonDark
 import vn.kotojp.app.ui.theme.IndigoDeep
-import vn.kotojp.app.ui.theme.IndigoLight
-import vn.kotojp.app.ui.theme.IndigoPrimary
 import vn.kotojp.app.ui.theme.kotoCardBorder
 
 @Composable
@@ -115,7 +114,7 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
-                .background(Brush.linearGradient(listOf(IndigoDeep, IndigoPrimary, IndigoLight)))
+                .background(Brush.linearGradient(listOf(IndigoDeep, IndigoButtonDark)))
                 .padding(18.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -135,7 +134,7 @@ fun HomeScreen(
                     ) {
                         Text(
                             text = "Mục tiêu hôm nay",
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = Color.White,
                             fontSize = 12.sp
                         )
                         Text(

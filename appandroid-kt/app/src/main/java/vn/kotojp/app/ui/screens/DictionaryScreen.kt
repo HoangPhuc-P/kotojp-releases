@@ -1,5 +1,6 @@
 package vn.kotojp.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -360,7 +361,7 @@ fun DictionaryScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
                                     .padding(10.dp)
                             ) {
                                 Text(
@@ -622,10 +623,14 @@ fun DictionaryScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
                                 .padding(12.dp)
                         ) {
-                            Text("Mẹo ghi nhớ: ${v.note}", fontSize = 13.sp)
+                            Text(
+                                "Mẹo ghi nhớ: ${v.note}",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
                         }
                     }
 
@@ -740,7 +745,8 @@ private fun ConfusableWordBlock(
 ) {
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(

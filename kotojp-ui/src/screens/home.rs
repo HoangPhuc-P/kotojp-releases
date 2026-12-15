@@ -1,384 +1,537 @@
+use crate::app::KotoAppView;
+use crate::assets::{FONT_UI_FAMILY, icons};
 use crate::components::{
-    koto_badge, koto_button, koto_card, koto_heatmap_30d, koto_progress_bar, ButtonVariant,
+    ButtonVariant, koto_badge, koto_button, koto_card, koto_heatmap_30d, koto_progress_bar,
+    svg_icon,
 };
-use crate::fonts::family_bold;
-use crate::icons::UiIcon;
-use crate::platform::PlatformBridge;
-use crate::state::{AppTab, KotoUiState, PracticeSubMode};
+use crate::state::{AppTab, PracticeSubMode};
 use crate::theme::KotoTheme;
-use egui::{vec2, Color32, CornerRadius, FontId, Margin, RichText, Stroke, Ui};
+use gpui::{
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, Window, div, linear_color_stop, linear_gradient, px,
+};
 
 pub fn render_home(
-    ui: &mut Ui,
-    state: &mut KotoUiState,
+    app: &mut KotoAppView,
     theme: &KotoTheme,
-    _platform: &dyn PlatformBridge,
-    is_compact: bool,
-) {
-    // Beginner onboarding banner (dismissible after choosing daily pace)
-    if !state.onboarding_done {
-        egui::Frame::new()
-            .fill(theme.primary_soft)
-            .stroke(Stroke::new(1.2_f32, theme.primary))
-            .corner_radius(CornerRadius::same(16))
-            .inner_margin(Margin::same(16))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("Chào mừng bạn đến với KotoJP!")
-                            .font(FontId::new(16.5, family_bold()))
-                            .color(theme.on_primary_soft),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if koto_button(ui, None, "Để sau", ButtonVariant::Ghost, 28.0, theme)
-                            .clicked()
-                        {
-                            state.set_daily_goal(state.daily_goal);
-                        }
-                    });
-                });
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(
-                        "Chọn nhịp học mỗi ngày để app tự nhắc bạn ôn đúng lúc sắp quên:",
-                    )
-                    .size(13.0)
-                    .color(theme.on_primary_soft),
-                );
-                ui.add_space(10.0);
-                ui.horizontal_wrapped(|ui| {
-                    if koto_button(
-                        ui,
-                        Some(UiIcon::Target),
-                        "10 thẻ · Nhẹ nhàng",
-                        ButtonVariant::Secondary,
-                        36.0,
-                        theme,
-                    )
-                    .clicked()
-                    {
-                        state.set_daily_goal(10);
-                    }
-                    if koto_button(
-                        ui,
-                        Some(UiIcon::Flame),
-                        "20 thẻ · Đều đặn (Khuyên dùng)",
-                        ButtonVariant::Primary,
-                        36.0,
-                        theme,
-                    )
-                    .clicked()
-                    {
-                        state.set_daily_goal(20);
-                    }
-                    if koto_button(
-                        ui,
-                        Some(UiIcon::Sparkles),
-                        "30 thẻ · Tăng tốc",
-                        ButtonVariant::Secondary,
-                        36.0,
-                        theme,
-                    )
-                    .clicked()
-                    {
-                        state.set_daily_goal(30);
-                    }
-                });
-            });
-        ui.add_space(12.0);
+    _window: &mut Window,
+    cx: &mut Context<KotoAppView>,
+) -> AnyElement {
+    let mut root = div().flex().flex_col().gap(px(16.0)).w_full();
+
+    // 1. Beginner onboarding banner
+    if !app.state.onboarding_done {
+        let cur_goal = app.state.daily_goal;
+        root = root.child(
+            div()
+                .bg(theme.primary_soft)
+                .border_1()
+                .border_color(theme.primary)
+                .rounded(px(16.0))
+                .p(px(18.0))
+                .flex()
+                .flex_col()
+                .gap(px(10.0))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(17.0))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(theme.on_primary_soft)
+                                .child("Chào mừng bạn đến với KotoJP!"),
+                        )
+                        .child(
+                            koto_button(
+                                "onboard-skip",
+                                None,
+                                "Để sau",
+                                ButtonVariant::Ghost,
+                                30.0,
+                                theme,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    this.state.set_daily_goal(cur_goal);
+                                    cx.notify();
+                                },
+                            )),
+                        ),
+                )
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(13.5))
+                        .text_color(theme.on_primary_soft)
+                        .child("Chọn nhịp học mỗi ngày để hệ thống nhắc ôn đúng lúc sắp quên:"),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .flex_wrap()
+                        .gap(px(10.0))
+                        .child(
+                            koto_button(
+                                "goal-10",
+                                Some(icons::TARGET),
+                                "10 thẻ · Nhẹ nhàng",
+                                ButtonVariant::Secondary,
+                                36.0,
+                                theme,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.state.set_daily_goal(10);
+                                cx.notify();
+                            })),
+                        )
+                        .child(
+                            koto_button(
+                                "goal-20",
+                                Some(icons::FLAME),
+                                "20 thẻ · Đều đặn (Khuyên dùng)",
+                                ButtonVariant::Primary,
+                                36.0,
+                                theme,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.state.set_daily_goal(20);
+                                cx.notify();
+                            })),
+                        )
+                        .child(
+                            koto_button(
+                                "goal-30",
+                                Some(icons::SPARKLES),
+                                "30 thẻ · Tăng tốc",
+                                ButtonVariant::Secondary,
+                                36.0,
+                                theme,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.state.set_daily_goal(30);
+                                cx.notify();
+                            })),
+                        ),
+                ),
+        );
     }
 
-    // Hero Card
-    let hero_bg = Color32::from_rgb(0x43, 0x38, 0xCA);
-    let hero_border = Color32::from_rgb(0x63, 0x66, 0xF1);
-    egui::Frame::new()
-        .fill(hero_bg)
-        .stroke(Stroke::new(1.0_f32, hero_border))
-        .corner_radius(CornerRadius::same(20))
-        .inner_margin(Margin::same(22))
-        .show(ui, |ui| {
-            let due = state.stats.due_count;
-            let headline = if due > 0 {
-                format!("Còn {} thẻ đến giờ ôn rồi!", due)
-            } else {
-                "Tuyệt vời! Bạn đã hoàn thành thẻ hôm nay".to_string()
-            };
+    // 2. High-Contrast Gradient Hero Card
+    let due = app.state.stats.due_count;
+    let headline = if due > 0 {
+        format!("Còn {} thẻ đến giờ ôn rồi!", due)
+    } else {
+        "Tuyệt vời! Bạn đã hoàn thành thẻ hôm nay".to_string()
+    };
+    let goal = app.state.daily_goal.max(1);
+    let prog = (app.state.stats.reviewed_today as f32 / goal as f32).clamp(0.0_f32, 1.0_f32);
+    let (grad_a, grad_b) = theme.hero_gradient_colors();
 
-            let goal = state.daily_goal.max(1);
-            let prog = (state.stats.reviewed_today as f32 / goal as f32).clamp(0.0, 1.0);
-
-            if is_compact {
-                ui.label(
-                    RichText::new(&headline)
-                        .font(FontId::new(20.0, family_bold()))
-                        .color(Color32::WHITE),
-                );
-                ui.add_space(6.0);
-                ui.label(
-                    RichText::new(format!(
-                        "Mục tiêu hôm nay: {}/{} thẻ · Học 5 phút mỗi ngày để giữ chuỗi nhé!",
-                        state.stats.reviewed_today, goal
-                    ))
-                    .size(13.0)
-                    .color(Color32::from_rgb(0xE0, 0xE7, 0xFF)),
-                );
-                ui.add_space(10.0);
-                koto_progress_bar(
-                    ui,
-                    prog,
-                    7.0,
-                    Color32::from_white_alpha(60),
-                    Color32::WHITE,
-                );
-                ui.add_space(14.0);
-                if hero_cta_button(ui, "Bắt đầu ôn nhanh (5 phút)", true).clicked() {
-                    state.start_flashcard_session(-1);
-                    state.practice_mode = PracticeSubMode::Flashcard;
-                    state.active_tab = AppTab::Practice;
-                }
-            } else {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_max_width((ui.available_width() - 250.0).max(260.0));
-                        ui.label(
-                            RichText::new(&headline)
-                                .font(FontId::new(22.0, family_bold()))
-                                .color(Color32::WHITE),
-                        );
-                        ui.add_space(6.0);
-                        ui.label(
-                            RichText::new(
-                                "Ôn tập thông minh nhắc đúng lúc sắp quên. Chỉ cần 5 phút mỗi ngày để giữ vững chuỗi ngày học!",
-                            )
-                            .size(13.5)
-                            .color(Color32::from_rgb(0xE0, 0xE7, 0xFF)),
-                        );
-                        ui.add_space(12.0);
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(format!(
+    let hero = div()
+        .w_full()
+        .rounded(px(20.0))
+        .p(px(24.0))
+        .bg(linear_gradient(
+            135.0,
+            linear_color_stop(grad_a, 0.0),
+            linear_color_stop(grad_b, 1.0),
+        ))
+        .border_1()
+        .border_color(gpui::rgb(0x818CF8))
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap(px(20.0))
+        .child(
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(23.0))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(gpui::white())
+                        .child(headline),
+                )
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(14.0))
+                        .text_color(gpui::rgb(0xEEF2FF))
+                        .child("Ôn tập thông minh FSRS nhắc đúng thời điểm vàng. Chỉ 5 phút mỗi ngày để giữ chuỗi!"),
+                )
+                .child(
+                    div()
+                        .mt(px(4.0))
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.0))
+                        .max_w(px(360.0))
+                        .child(
+                            div()
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(13.0))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(gpui::white())
+                                .child(format!(
                                     "Mục tiêu hôm nay: {}/{} thẻ",
-                                    state.stats.reviewed_today, goal
-                                ))
-                                .size(12.5)
-                                .color(Color32::WHITE),
-                            );
-                        });
-                        ui.add_space(4.0);
-                        ui.allocate_ui(vec2(320.0, 8.0), |ui| {
-                            koto_progress_bar(
-                                ui,
-                                prog,
-                                7.0,
-                                Color32::from_white_alpha(65),
-                                Color32::WHITE,
-                            );
-                        });
-                    });
+                                    app.state.stats.reviewed_today, goal
+                                )),
+                        )
+                        .child(koto_progress_bar(
+                            prog,
+                            8.0,
+                            gpui::hsla(0.0, 0.0, 1.0, 0.28),
+                            gpui::white(),
+                        )),
+                ),
+        )
+        .child(
+            div()
+                .id("hero-start-review")
+                .h(px(48.0))
+                .px(px(22.0))
+                .rounded(px(14.0))
+                .bg(gpui::white())
+                .border_1()
+                .border_color(gpui::rgb(0xC7D2FE))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(8.0))
+                .cursor_pointer()
+                .hover(|s| s.bg(gpui::rgb(0xEEF2FF)))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.state.start_flashcard_session(-1);
+                    this.state.practice_mode = PracticeSubMode::Flashcard;
+                    this.state.active_tab = AppTab::Practice;
+                    cx.notify();
+                }))
+                .child(svg_icon(icons::PLAY, 16.0, gpui::rgb(0x1E1B4B).into()))
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(14.5))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(gpui::rgb(0x1E1B4B))
+                        .whitespace_nowrap()
+                        .child("Ôn nhanh 5 phút"),
+                ),
+        );
+    root = root.child(hero);
 
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if hero_cta_button(ui, "Ôn nhanh 5 phút", false).clicked() {
-                            state.start_flashcard_session(-1);
-                            state.practice_mode = PracticeSubMode::Flashcard;
-                            state.active_tab = AppTab::Practice;
-                        }
-                    });
-                });
-            }
-        });
-
-    ui.add_space(14.0);
-
-    // 4 Stat cards (2x2 on compact, 4-col on desktop)
-    let cols = if is_compact { 2 } else { 4 };
-    let gap = 12.0;
-    let card_w = ((ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32).max(130.0);
-
+    // 3. 4 Metric Bento Cards
     let cards = [
         (
             "CẦN ÔN HÔM NAY",
-            format!("{}", state.stats.due_count),
-            format!("+{} từ mới sẵn sàng", state.stats.new_count),
+            format!("{}", app.state.stats.due_count),
+            format!("+{} từ mới sẵn sàng", app.state.stats.new_count),
             theme.accent,
         ),
         (
             "CHUỖI NGÀY HỌC",
-            format!("{} ngày", state.stats.streak_days),
-            format!("Hôm nay: {} lượt", state.stats.reviewed_today),
+            format!("{} ngày", app.state.stats.streak_days),
+            format!("Hôm nay: {} lượt", app.state.stats.reviewed_today),
             theme.primary,
         ),
         (
             "ĐỘ GHI NHỚ",
-            format!("{:.1}%", state.stats.retention_rate),
-            "Mục tiêu tốt: 90%".to_string(),
+            format!("{:.1}%", app.state.stats.retention_rate),
+            "Mục tiêu chuẩn: 90%".to_string(),
             theme.good,
         ),
         (
             "TỪ ĐÃ THUỘC",
-            format!("{}/{}", state.stats.mastered_count, state.stats.total_vocab),
+            format!(
+                "{}/{}",
+                app.state.stats.mastered_count, app.state.stats.total_vocab
+            ),
             format!(
                 "{} yêu thích · {} hay quên",
-                state.stats.favorite_count, state.stats.leech_count
+                app.state.stats.favorite_count, app.state.stats.leech_count
             ),
             theme.text_primary,
         ),
     ];
 
-    for row in cards.chunks(cols) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = gap;
-            for (title, val, sub, accent_col) in row {
-                ui.allocate_ui(vec2(card_w, 108.0), |ui| {
-                    koto_card(ui, theme, |ui| {
-                        ui.set_min_width(card_w - 34.0);
-                        ui.label(
-                            RichText::new(*title)
-                                .font(FontId::new(11.0, family_bold()))
-                                .color(theme.text_muted),
-                        );
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new(val)
-                                .font(FontId::new(24.0, family_bold()))
-                                .color(*accent_col),
-                        );
-                        ui.add_space(2.0);
-                        ui.label(RichText::new(sub).size(12.0).color(theme.text_secondary));
-                    });
-                });
-            }
-        });
-        ui.add_space(8.0);
+    let mut kpi_row = div().flex().flex_row().gap(px(14.0)).w_full();
+    for (title, val, sub, col) in cards {
+        kpi_row = kpi_row.child(
+            koto_card(theme)
+                .flex_1()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(11.5))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(theme.text_muted)
+                        .child(title),
+                )
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(26.0))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(col)
+                        .child(val),
+                )
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(12.5))
+                        .text_color(theme.text_secondary)
+                        .child(sub),
+                ),
+        );
     }
+    root = root.child(kpi_row);
 
-    // Quick beginner shortcuts + 30-day heatmap
-    koto_card(ui, theme, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui.vertical(|ui| {
-                ui.label(
-                    RichText::new("Biểu đồ chuyên cần 30 ngày")
-                        .font(FontId::new(15.5, family_bold()))
-                        .color(theme.text_primary),
-                );
-                ui.label(
-                    RichText::new("Mỗi ô là 1 ngày học — chạm hoặc di chuột để xem chi tiết")
-                        .size(12.5)
-                        .color(theme.text_muted),
-                );
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if koto_button(
-                    ui,
-                    Some(UiIcon::Pen),
-                    "Tập viết Kanji",
-                    ButtonVariant::Secondary,
-                    34.0,
-                    theme,
+    // 4. Activity Heatmap + Quick Practice Actions
+    let mut heatmap_card = koto_card(theme)
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(px(12.0))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap(px(10.0))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .child(
+                            div()
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(16.0))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child("Biểu đồ chuyên cần 30 ngày"),
+                        )
+                        .child(
+                            div()
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(12.5))
+                                .text_color(theme.text_muted)
+                                .child(
+                                    "Mỗi ô là 1 ngày — di chuột vào ô để xem số lượt ôn chi tiết",
+                                ),
+                        ),
                 )
-                .clicked()
-                {
-                    state.practice_mode = PracticeSubMode::Writing;
-                    state.active_tab = AppTab::Practice;
-                }
-                if koto_button(
-                    ui,
-                    Some(UiIcon::Keyboard),
-                    "Gõ tiếng Nhật",
-                    ButtonVariant::Secondary,
-                    34.0,
-                    theme,
-                )
-                .clicked()
-                {
-                    state.practice_mode = PracticeSubMode::Typing;
-                    state.active_tab = AppTab::Practice;
-                }
-                if koto_button(
-                    ui,
-                    Some(UiIcon::Check),
-                    "Trắc nghiệm",
-                    ButtonVariant::Secondary,
-                    34.0,
-                    theme,
-                )
-                .clicked()
-                {
-                    state.start_quiz_session("meaning");
-                    state.practice_mode = PracticeSubMode::Quiz;
-                    state.active_tab = AppTab::Practice;
-                }
-                if koto_button(
-                    ui,
-                    Some(UiIcon::Search),
-                    "Tra từ mới",
-                    ButtonVariant::Secondary,
-                    34.0,
-                    theme,
-                )
-                .clicked()
-                {
-                    state.active_tab = AppTab::Dictionary;
-                }
-            });
-        });
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .flex_wrap()
+                        .gap(px(8.0))
+                        .child(
+                            koto_button(
+                                "home-quick-dict",
+                                Some(icons::SEARCH),
+                                "Tra từ mới",
+                                ButtonVariant::Secondary,
+                                34.0,
+                                theme,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.state.active_tab = AppTab::Dictionary;
+                                cx.notify();
+                            })),
+                        )
+                        .child(
+                            koto_button(
+                                "home-quick-quiz",
+                                Some(icons::CHECK),
+                                "Trắc nghiệm",
+                                ButtonVariant::Secondary,
+                                34.0,
+                                theme,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.state.start_quiz_session("meaning");
+                                this.state.practice_mode = PracticeSubMode::Quiz;
+                                this.state.active_tab = AppTab::Practice;
+                                cx.notify();
+                            })),
+                        )
+                        .child(
+                            koto_button(
+                                "home-quick-typing",
+                                Some(icons::KEYBOARD),
+                                "Gõ tiếng Nhật",
+                                ButtonVariant::Secondary,
+                                34.0,
+                                theme,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.state.practice_mode = PracticeSubMode::Typing;
+                                this.state.active_tab = AppTab::Practice;
+                                cx.notify();
+                            })),
+                        )
+                        .child(
+                            koto_button(
+                                "home-quick-writing",
+                                Some(icons::PEN),
+                                "Tập viết Kanji",
+                                ButtonVariant::Secondary,
+                                34.0,
+                                theme,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.state.practice_mode = PracticeSubMode::Writing;
+                                this.state.active_tab = AppTab::Practice;
+                                cx.notify();
+                            })),
+                        ),
+                ),
+        )
+        .child(koto_heatmap_30d(&app.state.stats.heatmap_30d, theme));
 
-        ui.add_space(12.0);
-        koto_heatmap_30d(ui, &state.stats.heatmap_30d, theme);
-
-        if state.stats.leech_count > 0 {
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                koto_badge(
-                    ui,
-                    Some(UiIcon::Sparkles),
-                    &format!(
+    if app.state.stats.leech_count > 0 {
+        heatmap_card = heatmap_card.child(
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap(px(10.0))
+                .child(koto_badge(
+                    Some(icons::SPARKLES),
+                    format!(
                         "Mẹo nhỏ: Bạn có {} từ hay quên — ôn lại ngay sẽ nhớ rất lâu!",
-                        state.stats.leech_count
+                        app.state.stats.leech_count
                     ),
                     theme.accent_soft,
                     theme.on_accent_soft,
-                );
-                if koto_button(
-                    ui,
-                    Some(UiIcon::Play),
-                    "Ôn từ hay quên",
-                    ButtonVariant::Ghost,
-                    28.0,
-                    theme,
-                )
-                .clicked()
-                {
-                    state.start_leech_flashcard_session();
-                }
-            });
-        }
-    });
-}
-
-fn hero_cta_button(ui: &mut Ui, label: &str, fill_width: bool) -> egui::Response {
-    let fg = Color32::from_rgb(0x31, 0x2E, 0x81);
-    let galley = crate::components::layout_single_line(ui, label, 14.0, true, fg);
-    let content_w = galley.size().x + 22.0;
-    let w = if fill_width {
-        ui.available_width().max(content_w + 32.0)
-    } else {
-        content_w + 36.0
-    };
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 44.0), egui::Sense::click());
-    if ui.is_rect_visible(rect) {
-        let bg = if resp.hovered() {
-            Color32::from_rgb(0xEE, 0xF2, 0xFF)
-        } else {
-            Color32::WHITE
-        };
-        ui.painter().rect_filled(rect, CornerRadius::same(12), bg);
-        let cy = rect.center().y;
-        let mut x = rect.center().x - content_w * 0.5;
-        let irect = egui::Rect::from_center_size(egui::pos2(x + 8.0, cy), vec2(15.0, 15.0));
-        crate::icons::paint_icon(ui.painter(), irect, UiIcon::Play, fg);
-        x += 22.0;
-        ui.painter()
-            .galley(egui::pos2(x, cy - galley.size().y * 0.5), galley, fg);
+                    Some(theme.accent),
+                ))
+                .child(
+                    koto_button(
+                        "home-leech-review",
+                        Some(icons::PLAY),
+                        "Ôn từ hay quên",
+                        ButtonVariant::Secondary,
+                        30.0,
+                        theme,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.state.start_leech_flashcard_session();
+                        cx.notify();
+                    })),
+                ),
+        );
     }
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    root = root.child(heatmap_card);
+
+    // 5. Suggested Lessons preview (first 3 lessons)
+    if !app.state.lessons.is_empty() {
+        let mut lesson_row = div().flex().flex_row().gap(px(12.0)).w_full();
+        for l in app.state.lessons.iter().take(3).cloned() {
+            let pct = if l.total > 0 {
+                (l.mastered as f32 / l.total as f32).clamp(0.0_f32, 1.0_f32)
+            } else {
+                0.0_f32
+            };
+            let lid = l.lesson;
+            lesson_row = lesson_row.child(
+                koto_card(theme)
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .child(koto_badge(
+                                None,
+                                format!("Bài {}", l.lesson),
+                                theme.primary_soft,
+                                theme.on_primary_soft,
+                                Some(theme.primary),
+                            ))
+                            .child(
+                                div()
+                                    .font_family(FONT_UI_FAMILY)
+                                    .text_size(px(12.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(theme.text_muted)
+                                    .child(format!("{}/{} từ", l.mastered, l.total)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .font_family(FONT_UI_FAMILY)
+                            .text_size(px(14.5))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(theme.text_primary)
+                            .child(l.title.clone()),
+                    )
+                    .child(koto_progress_bar(
+                        pct,
+                        6.0,
+                        theme.surface_var,
+                        theme.primary_button,
+                    ))
+                    .child(
+                        div().flex().flex_row().gap(px(8.0)).child(
+                            koto_button(
+                                ("home-lesson-go", lid as usize),
+                                Some(icons::PLAY),
+                                "Ôn bài này",
+                                ButtonVariant::Secondary,
+                                30.0,
+                                theme,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    this.state.start_flashcard_session(lid);
+                                    this.state.practice_mode = PracticeSubMode::Flashcard;
+                                    this.state.active_tab = AppTab::Practice;
+                                    cx.notify();
+                                },
+                            )),
+                        ),
+                    ),
+            );
+        }
+        root = root.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(10.0))
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(15.5))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(theme.text_primary)
+                        .child("Bài học đề xuất"),
+                )
+                .child(lesson_row),
+        );
+    }
+
+    root.into_any_element()
 }

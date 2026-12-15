@@ -1,9 +1,9 @@
 [package]
 name = "kotojp-desktop"
-version = "2.5.0"
-description = "KotoJP Desktop - Offline Japanese Learning Studio (egui eframe + glow + Rust Core)"
+version = "2.6.0"
+description = "KotoJP Desktop - Offline Japanese Learning Studio (GPUI 0.3 + Rust Core)"
 authors = ["KotoJP Contributors"]
-edition = "2021"
+edition = "2024"
 
 [lib]
 name = "kotojp_desktop_lib"
@@ -14,8 +14,9 @@ name = "kotojp-desktop"
 path = "src/main.rs"
 
 [dependencies]
-eframe = { version = "0.31", default-features = false, features = ["glow", "accesskit", "persistence"] }
-egui = "0.31"
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+gpui-component = "1.0.0"
 kotojp-core = { path = "../kotojp-core" }
 kotojp-ui = { path = "../kotojp-ui" }
 image = { version = "0.25", default-features = false, features = ["png"] }

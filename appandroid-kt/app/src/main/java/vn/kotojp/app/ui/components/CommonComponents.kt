@@ -1,5 +1,6 @@
 package vn.kotojp.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -105,7 +106,8 @@ fun PitchAccentChart(morae: List<PitchMora>, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier
@@ -167,11 +169,12 @@ fun Heatmap30Days(days: List<DailyStat>, modifier: Modifier = Modifier) {
         )
         return
     }
-    val c0 = MaterialTheme.colorScheme.surfaceVariant
-    val c1 = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-    val c2 = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-    val c3 = MaterialTheme.colorScheme.primary.copy(alpha = 0.80f)
-    val c4 = MaterialTheme.colorScheme.primary
+    val palette = vn.kotojp.app.ui.theme.LocalKotoColors.current.heatmap
+    val c0 = palette[0]
+    val c1 = palette[1]
+    val c2 = palette[2]
+    val c3 = palette[3]
+    val c4 = palette[4]
 
     val rows = days.chunked(15)
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {

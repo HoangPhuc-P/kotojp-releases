@@ -1,25 +1,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui_component::{Root, TitleBar};
+use gpui_platform::application;
 use kotojp_desktop_lib::platform_win::{
-    load_window_icon, resolve_data_dir, WindowsPlatformBridge, WindowsSystemHooks,
+    WindowsPlatformBridge, WindowsSystemHooks, resolve_data_dir,
 };
-use kotojp_desktop_lib::{init_core, run_self_test, updater};
+use kotojp_desktop_lib::{init_core, updater};
 use kotojp_ui::platform::PlatformEvent;
-use kotojp_ui::KotoApp;
+use kotojp_ui::{KotoAppView, KotoAssets, register_fonts};
 use std::sync::mpsc;
-
-struct DesktopApp {
-    inner: KotoApp,
-    hooks: WindowsSystemHooks,
-    ev_tx: mpsc::Sender<PlatformEvent>,
-}
-
-impl eframe::App for DesktopApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.hooks.poll_actions(ctx, &self.ev_tx);
-        self.inner.ui_frame(ctx);
-    }
-}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -29,7 +19,7 @@ fn main() {
             .find(|w| w[0] == "--self-test-out")
             .map(|w| w[1].clone());
 
-        match run_self_test() {
+        match kotojp_desktop_lib::run_self_test() {
             Ok(report) => {
                 if let Some(p) = out_file {
                     let _ = std::fs::write(p, &report);
@@ -52,34 +42,34 @@ fn main() {
     let data_dir = resolve_data_dir();
     let core = init_core(&data_dir).expect("Failed to initialize KotoJP Core");
 
-    let mut viewport = egui::ViewportBuilder::default()
-        .with_title("KotoJP")
-        .with_inner_size([1240.0, 820.0])
-        .with_min_inner_size([720.0, 560.0]);
-    if let Some(ico) = load_window_icon() {
-        viewport = viewport.with_icon(ico);
-    }
+    application().with_assets(KotoAssets).run(move |cx| {
+        gpui_component::init(cx);
+        register_fonts(cx);
 
-    let options = eframe::NativeOptions {
-        renderer: eframe::Renderer::Glow,
-        viewport,
-        multisampling: 4,
-        ..Default::default()
-    };
+        let (ev_tx, ev_rx) = mpsc::channel::<PlatformEvent>();
+        let hooks = WindowsSystemHooks::init(ev_tx.clone());
+        let bridge = WindowsPlatformBridge::new(ev_tx, ev_rx);
 
-    let _ = eframe::run_native(
-        "KotoJP",
-        options,
-        Box::new(move |cc| {
-            let (ev_tx, ev_rx) = mpsc::channel();
-            let bridge = WindowsPlatformBridge::new(ev_tx.clone(), ev_rx);
-            let hooks = WindowsSystemHooks::init();
-            let inner = KotoApp::new(&cc.egui_ctx, core, Box::new(bridge));
-            Ok(Box::new(DesktopApp {
-                inner,
-                hooks,
-                ev_tx,
-            }))
-        }),
-    );
+        let bounds = Bounds::centered(None, size(px(1260.0), px(820.0)), cx);
+        let mut titlebar = TitleBar::title_bar_options();
+        titlebar.title = Some("KotoJP".into());
+
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(titlebar),
+            window_min_size: Some(size(px(780.0), px(580.0))),
+            ..TitleBar::window_options()
+        };
+
+        let core_c = core.clone();
+        cx.open_window(options, move |window, cx| {
+            // Keep Windows Tray & Global Hotkey alive for app lifetime
+            Box::leak(Box::new(hooks));
+            let view = cx.new(|cx| KotoAppView::new(core_c, Box::new(bridge), true, window, cx));
+            cx.new(|cx| Root::new(view, window, cx))
+        })
+        .detach();
+
+        cx.activate(true);
+    });
 }

@@ -1,4 +1,4 @@
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use ed25519_dalek::{Signature, VerifyingKey};
 use futures_util::StreamExt;
 use kotojp_core::KotoJpCore;
@@ -229,7 +229,7 @@ fn available_disk_space(dir: &Path) -> Result<u64, String> {
     use std::os::windows::ffi::OsStrExt;
 
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn GetDiskFreeSpaceExW(
             lpDirectoryName: *const u16,
             lpFreeBytesAvailableToCaller: *mut u64,
@@ -323,10 +323,10 @@ async fn download_small_asset(
         ));
     }
 
-    if let Some(len) = resp.content_length() {
-        if len > max_bytes as u64 {
-            return Err("Tệp manifest vượt quá kích thước cho phép.".into());
-        }
+    if let Some(len) = resp.content_length()
+        && len > max_bytes as u64
+    {
+        return Err("Tệp manifest vượt quá kích thước cho phép.".into());
     }
 
     let bytes = resp
@@ -905,11 +905,13 @@ mod tests {
 
     #[test]
     fn test_https_github_url_allowlist() {
-        assert!(validate_https_github_url(
-            "https://api.github.com/repos/HoangPhuc-P/kotojp-releases/releases/latest",
-            "HoangPhuc-P/kotojp-releases"
-        )
-        .is_ok());
+        assert!(
+            validate_https_github_url(
+                "https://api.github.com/repos/HoangPhuc-P/kotojp-releases/releases/latest",
+                "HoangPhuc-P/kotojp-releases"
+            )
+            .is_ok()
+        );
         assert!(validate_https_github_url(
             "https://github.com/HoangPhuc-P/kotojp-releases/releases/download/v2.4.0/KotoJP-windows-x64.exe",
             "HoangPhuc-P/kotojp-releases"
@@ -920,27 +922,35 @@ mod tests {
             "HoangPhuc-P/kotojp-releases"
         )
         .is_ok());
-        assert!(validate_https_github_url(
-            "https://release-assets.githubusercontent.com/asset.exe",
-            "HoangPhuc-P/kotojp-releases"
-        )
-        .is_ok());
+        assert!(
+            validate_https_github_url(
+                "https://release-assets.githubusercontent.com/asset.exe",
+                "HoangPhuc-P/kotojp-releases"
+            )
+            .is_ok()
+        );
 
-        assert!(validate_https_github_url(
-            "http://github.com/HoangPhuc-P/kotojp-releases/releases/download/v2.4.0/a.exe",
-            "HoangPhuc-P/kotojp-releases"
-        )
-        .is_err());
-        assert!(validate_https_github_url(
-            "https://evil.example.com/KotoJP.exe",
-            "HoangPhuc-P/kotojp-releases"
-        )
-        .is_err());
-        assert!(validate_https_github_url(
-            "https://github.com/other/repo/releases/download/v1.0.0/KotoJP.exe",
-            "HoangPhuc-P/kotojp-releases"
-        )
-        .is_err());
+        assert!(
+            validate_https_github_url(
+                "http://github.com/HoangPhuc-P/kotojp-releases/releases/download/v2.4.0/a.exe",
+                "HoangPhuc-P/kotojp-releases"
+            )
+            .is_err()
+        );
+        assert!(
+            validate_https_github_url(
+                "https://evil.example.com/KotoJP.exe",
+                "HoangPhuc-P/kotojp-releases"
+            )
+            .is_err()
+        );
+        assert!(
+            validate_https_github_url(
+                "https://github.com/other/repo/releases/download/v1.0.0/KotoJP.exe",
+                "HoangPhuc-P/kotojp-releases"
+            )
+            .is_err()
+        );
     }
 
     #[test]
