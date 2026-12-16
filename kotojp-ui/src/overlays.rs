@@ -43,9 +43,11 @@ fn render_spotlight_modal(
     }
 
     let mut results_col = div()
-        .id("spotlight-results-scroll")
+        .w_full()
         .max_h(px(330.0))
         .overflow_y_scrollbar()
+        .id("spotlight-results-scroll")
+        .pr(px(12.0))
         .flex()
         .flex_col()
         .gap(px(8.0));
@@ -123,6 +125,7 @@ fn render_spotlight_modal(
         .flex()
         .flex_col()
         .items_center()
+        .px(px(16.0))
         .pt(px(72.0))
         .on_mouse_down(
             MouseButton::Left,
@@ -134,7 +137,8 @@ fn render_spotlight_modal(
         .child(
             div()
                 .id("spotlight-modal")
-                .w(px(590.0))
+                .w_full()
+                .max_w(px(590.0))
                 .bg(theme.surface)
                 .border_2()
                 .border_color(theme.border_strong)
@@ -181,7 +185,15 @@ fn render_spotlight_modal(
                         ),
                 )
                 .child(Input::new(&app.spotlight_search_input).cleanable(true))
-                .child(results_col),
+                .child(
+                    div()
+                        .w_full()
+                        .max_h(px(330.0))
+                        .overflow_hidden()
+                        .flex()
+                        .flex_col()
+                        .child(results_col),
+                ),
         )
         .into_any_element()
 }
@@ -271,6 +283,7 @@ fn render_handwriting_modal(
         .flex()
         .items_center()
         .justify_center()
+        .p(px(16.0))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, _, _, cx| {
@@ -281,7 +294,10 @@ fn render_handwriting_modal(
         .child(
             div()
                 .id("hw-modal")
-                .w(px(560.0))
+                .w_full()
+                .max_w(px(560.0))
+                .max_h(px(540.0))
+                .overflow_hidden()
                 .bg(theme.surface)
                 .border_2()
                 .border_color(theme.border_strong)
@@ -331,6 +347,7 @@ fn render_handwriting_modal(
                     div()
                         .flex()
                         .flex_row()
+                        .flex_wrap()
                         .items_start()
                         .gap(px(18.0))
                         .child(
@@ -381,6 +398,11 @@ fn render_handwriting_modal(
                         .child(
                             div()
                                 .flex_1()
+                                .min_w(px(180.0))
+                                .max_h(px(300.0))
+                                .overflow_y_scrollbar()
+                                .id("hw-candidates-scroll")
+                                .pr(px(10.0))
                                 .flex()
                                 .flex_col()
                                 .gap(px(8.0))

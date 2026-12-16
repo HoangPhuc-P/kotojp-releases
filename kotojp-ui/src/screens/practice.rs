@@ -19,7 +19,13 @@ pub fn render_practice(
     window: &mut Window,
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
-    let mut root = div().flex().flex_col().gap(px(14.0)).w_full();
+    let content_w = (f32::from(window.viewport_size().width) - 268.0).max(320.0);
+    let mut root = div()
+        .flex()
+        .flex_col()
+        .gap(px(14.0))
+        .w_full()
+        .min_w(px(0.0));
 
     // Practice mode switcher
     let mut mode_row = div().flex().flex_row().flex_wrap().gap(px(8.0));
@@ -46,10 +52,10 @@ pub fn render_practice(
     root = root.child(mode_row);
 
     let body = match app.state.practice_mode {
-        PracticeSubMode::Flashcard => render_flashcard(app, theme, cx),
-        PracticeSubMode::Quiz => render_quiz(app, theme, cx),
+        PracticeSubMode::Flashcard => render_flashcard(app, theme, content_w, cx),
+        PracticeSubMode::Quiz => render_quiz(app, theme, content_w, cx),
         PracticeSubMode::Typing => render_typing(app, theme, window, cx),
-        PracticeSubMode::Writing => render_writing(app, theme, window, cx),
+        PracticeSubMode::Writing => render_writing(app, theme, content_w, window, cx),
     };
 
     root.child(body).into_any_element()
@@ -58,6 +64,7 @@ pub fn render_practice(
 fn render_flashcard(
     app: &mut KotoAppView,
     theme: &KotoTheme,
+    content_w: f32,
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
     if app.state.fc_index >= app.state.fc_queue.len() {
@@ -68,7 +75,8 @@ fn render_flashcard(
             .pt(px(28.0))
             .child(
                 koto_card(theme)
-                    .w(px(560.0))
+                    .w_full()
+                    .max_w(px(560.0))
                     .flex()
                     .flex_col()
                     .items_center()
@@ -151,8 +159,10 @@ fn render_flashcard(
         .w_full()
         .flex()
         .flex_row()
+        .flex_wrap()
         .items_center()
         .justify_between()
+        .gap(px(8.0))
         .child(koto_badge(
             None,
             format!(
@@ -222,7 +232,8 @@ fn render_flashcard(
         );
 
     let mut face_content = div()
-        .size_full()
+        .w_full()
+        .flex_1()
         .flex()
         .flex_col()
         .items_center()
@@ -309,7 +320,7 @@ fn render_flashcard(
     let card_surface = div()
         .id("fc-flip-card")
         .w_full()
-        .h(px(290.0))
+        .min_h(px(270.0))
         .rounded(px(22.0))
         .bg(theme.surface)
         .border_2()
@@ -319,6 +330,8 @@ fn render_flashcard(
             theme.border_strong
         })
         .p(px(24.0))
+        .flex()
+        .flex_col()
         .cursor_pointer()
         .shadow(vec![BoxShadow {
             color: hsla(0.61_f32, 0.35_f32, 0.1_f32, 0.12_f32),
@@ -383,45 +396,54 @@ fn render_flashcard(
         ),
     ];
 
-    let mut rating_row = div().flex().flex_row().gap(px(10.0)).w_full();
-    for (ri, (rating, title, key_lbl, interval, bg, fg, b_col)) in ratings.into_iter().enumerate() {
-        rating_row = rating_row.child(
-            div()
-                .id(("fc-rate", ri))
-                .flex_1()
-                .h(px(64.0))
-                .rounded(px(14.0))
-                .bg(bg)
-                .border_2()
-                .border_color(b_col)
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(px(2.0))
-                .cursor_pointer()
-                .hover(|s| s.opacity(0.9))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.state.submit_flashcard_rating(rating);
-                    cx.notify();
-                }))
-                .child(
-                    div()
-                        .font_family(FONT_UI_FAMILY)
-                        .text_size(px(14.5))
-                        .font_weight(gpui::FontWeight::BOLD)
-                        .text_color(fg)
-                        .child(title),
-                )
-                .child(
-                    div()
-                        .font_family(FONT_UI_FAMILY)
-                        .text_size(px(12.0))
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(fg)
-                        .child(format!("{} · [{}]", interval, key_lbl)),
-                ),
-        );
+    let rate_cols = if content_w >= 620.0 { 4 } else { 2 };
+    let mut rating_grid = div().flex().flex_col().gap(px(10.0)).w_full();
+    for (r_chunk_idx, chunk) in ratings.chunks(rate_cols).enumerate() {
+        let mut rating_row = div().flex().flex_row().gap(px(10.0)).w_full();
+        for (c_idx, (rating, title, key_lbl, interval, bg, fg, b_col)) in
+            chunk.iter().cloned().enumerate()
+        {
+            let ri = r_chunk_idx * rate_cols + c_idx;
+            rating_row = rating_row.child(
+                div()
+                    .id(("fc-rate", ri))
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h(px(64.0))
+                    .rounded(px(14.0))
+                    .bg(bg)
+                    .border_2()
+                    .border_color(b_col)
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(2.0))
+                    .cursor_pointer()
+                    .hover(|s| s.opacity(0.9))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.state.submit_flashcard_rating(rating);
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .font_family(FONT_UI_FAMILY)
+                            .text_size(px(14.5))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(fg)
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .font_family(FONT_UI_FAMILY)
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(fg)
+                            .child(format!("{} · [{}]", interval, key_lbl)),
+                    ),
+            );
+        }
+        rating_grid = rating_grid.child(rating_row);
     }
 
     div()
@@ -443,7 +465,7 @@ fn render_flashcard(
                     theme.primary_button,
                 ))
                 .child(card_surface)
-                .child(rating_row),
+                .child(rating_grid),
         )
         .into_any_element()
 }
@@ -451,6 +473,7 @@ fn render_flashcard(
 fn render_quiz(
     app: &mut KotoAppView,
     theme: &KotoTheme,
+    content_w: f32,
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
     let total = app.state.quiz_questions.len();
@@ -548,11 +571,12 @@ fn render_quiz(
             d
         };
 
+        let opt_cols = if content_w >= 580.0 { 2 } else { 1 };
         let mut opts_grid = div().flex().flex_col().gap(px(10.0)).w_full();
-        for (ri, pair) in q.options.chunks(2).enumerate() {
+        for (ri, pair) in q.options.chunks(opt_cols).enumerate() {
             let mut row = div().flex().flex_row().gap(px(10.0)).w_full();
             for (oi, opt_text) in pair.iter().enumerate() {
-                let idx = ri * 2 + oi;
+                let idx = ri * opt_cols + oi;
                 let (bg, fg, b_col) = if let Some(chosen) = app.state.quiz_chosen_idx {
                     if idx as i32 == q.correct_index {
                         (theme.good_bg, theme.good_fg, theme.good)
@@ -569,6 +593,7 @@ fn render_quiz(
                     div()
                         .id(("quiz-opt", idx))
                         .flex_1()
+                        .min_w(px(0.0))
                         .min_h(px(52.0))
                         .px(px(14.0))
                         .py(px(10.0))
@@ -623,8 +648,10 @@ fn render_quiz(
                 koto_soft_card(bg, b_col)
                     .flex()
                     .flex_row()
+                    .flex_wrap()
                     .items_center()
                     .justify_between()
+                    .gap(px(8.0))
                     .child(
                         div()
                             .flex()
@@ -772,7 +799,8 @@ fn render_typing(
         .justify_center()
         .child(
             koto_card(theme)
-                .w(px(620.0))
+                .w_full()
+                .max_w(px(620.0))
                 .flex()
                 .flex_col()
                 .items_center()
@@ -806,7 +834,8 @@ fn render_typing(
                 )
                 .child(
                     div()
-                        .w(px(460.0))
+                        .w_full()
+                        .max_w(px(460.0))
                         .child(Input::new(&app.typing_input_state).cleanable(true)),
                 )
                 .child(status_el)
@@ -814,6 +843,8 @@ fn render_typing(
                     div()
                         .flex()
                         .flex_row()
+                        .flex_wrap()
+                        .justify_center()
                         .gap(px(10.0))
                         .pt(px(4.0))
                         .child(
@@ -857,6 +888,7 @@ fn render_typing(
 fn render_writing(
     app: &mut KotoAppView,
     theme: &KotoTheme,
+    content_w: f32,
     _window: &mut Window,
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
@@ -919,6 +951,8 @@ fn render_writing(
 
     let mut info_col = div()
         .flex_1()
+        .min_w(px(0.0))
+        .w_full()
         .flex()
         .flex_col()
         .gap(px(10.0))
@@ -1061,19 +1095,21 @@ fn render_writing(
             ),
     );
 
+    let mut card = koto_card(theme)
+        .w_full()
+        .max_w(px(760.0))
+        .flex()
+        .gap(px(24.0));
+    card = if content_w >= 680.0 {
+        card.flex_row().items_start()
+    } else {
+        card.flex_col().items_center()
+    };
+
     div()
         .w_full()
         .flex()
         .justify_center()
-        .child(
-            koto_card(theme)
-                .w(px(740.0))
-                .flex()
-                .flex_row()
-                .items_start()
-                .gap(px(24.0))
-                .child(canvas_el)
-                .child(info_col),
-        )
+        .child(card.child(canvas_el).child(info_col))
         .into_any_element()
 }

@@ -48,5 +48,5 @@ while bundled datasets, fonts, and third-party components remain subject to thei
 
 ## 3. Core Frameworks & Libraries
 
-- **Rust (`kotojp-core`, `kotojp-ui`, `apppc-rs`)**: `gpui` / `gpui_platform` (Apache-2.0, Zed Industries), `gpui-component` / `gpui-base` (Apache-2.0, Longbridge), `rusqlite` + bundled SQLite3 FTS5 (MIT / Public Domain), `uniffi` (MPL-2.0), `serde` / `serde_json` (MIT/Apache-2.0), `thiserror` (MIT/Apache-2.0), `rand` (MIT/Apache-2.0), `tray-icon` / `muda` / `global-hotkey` / `rfd` (MIT/Apache-2.0), `reqwest` / `ed25519-dalek` (MIT/Apache-2.0).
+- **Rust (`kotojp-core`, `kotojp-ui`, `apppc-rs`)**: `gpui` / `gpui_platform` (Apache-2.0, Zed Industries), `gpui-component` / `gpui-base` (Apache-2.0, Longbridge), `rusqlite` + bundled SQLite3 FTS5 (MIT / Public Domain), `uniffi` (MPL-2.0), `serde` / `serde_json` (MIT/Apache-2.0), `thiserror` (MIT/Apache-2.0), `rand` (MIT/Apache-2.0), `async-channel` / `rfd` (MIT/Apache-2.0), `reqwest` / `ed25519-dalek` / `zip` (MIT/Apache-2.0).
 - **Android (`appandroid-kt`)**: Kotlin, Jetpack Compose, AndroidX Material 3, Navigation Compose, WorkManager, Glance AppWidget (Apache-2.0), Java Native Access / JNA (LGPL-2.1 OR Apache-2.0).

@@ -1,14 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use gpui::{AppContext, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui::{AppContext, Bounds, QuitMode, WindowBounds, WindowOptions, px, size};
 use gpui_component::{Root, TitleBar};
 use gpui_platform::application;
-use kotojp_desktop_lib::platform_win::{
-    WindowsPlatformBridge, WindowsSystemHooks, resolve_data_dir,
-};
+use kotojp_desktop_lib::platform_win::{WindowsPlatformBridge, resolve_data_dir};
 use kotojp_desktop_lib::{init_core, updater};
+use kotojp_ui::KotoAppView;
 use kotojp_ui::platform::PlatformEvent;
-use kotojp_ui::{KotoAppView, KotoAssets, register_fonts};
+use kotojp_ui::{KotoAssets, register_fonts};
 use std::sync::mpsc;
 
 fn main() {
@@ -42,34 +41,44 @@ fn main() {
     let data_dir = resolve_data_dir();
     let core = init_core(&data_dir).expect("Failed to initialize KotoJP Core");
 
-    application().with_assets(KotoAssets).run(move |cx| {
-        gpui_component::init(cx);
-        register_fonts(cx);
+    application()
+        .with_assets(KotoAssets)
+        .with_quit_mode(QuitMode::LastWindowClosed)
+        .run(move |cx| {
+            gpui_component::init(cx);
+            register_fonts(cx);
 
-        let (ev_tx, ev_rx) = mpsc::channel::<PlatformEvent>();
-        let hooks = WindowsSystemHooks::init(ev_tx.clone());
-        let bridge = WindowsPlatformBridge::new(ev_tx, ev_rx);
+            let (ev_tx, ev_rx) = mpsc::channel::<PlatformEvent>();
+            let bridge = WindowsPlatformBridge::new(ev_tx, ev_rx);
+            let shutdown_handle = bridge.shutdown_handle();
+            let core_quit = core.clone();
 
-        let bounds = Bounds::centered(None, size(px(1260.0), px(820.0)), cx);
-        let mut titlebar = TitleBar::title_bar_options();
-        titlebar.title = Some("KotoJP".into());
+            cx.on_app_quit(move |_| {
+                let _ = core_quit.stop_lan_sync_server();
+                shutdown_handle.shutdown();
+                async {}
+            })
+            .detach();
 
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            titlebar: Some(titlebar),
-            window_min_size: Some(size(px(780.0), px(580.0))),
-            ..TitleBar::window_options()
-        };
+            let bounds = Bounds::centered(None, size(px(1260.0), px(820.0)), cx);
+            let mut titlebar = TitleBar::title_bar_options();
+            titlebar.title = Some("KotoJP".into());
 
-        let core_c = core.clone();
-        cx.open_window(options, move |window, cx| {
-            // Keep Windows Tray & Global Hotkey alive for app lifetime
-            Box::leak(Box::new(hooks));
-            let view = cx.new(|cx| KotoAppView::new(core_c, Box::new(bridge), true, window, cx));
-            cx.new(|cx| Root::new(view, window, cx))
-        })
-        .detach();
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(titlebar),
+                window_min_size: Some(size(px(780.0), px(580.0))),
+                ..TitleBar::window_options()
+            };
 
-        cx.activate(true);
-    });
+            let core_c = core.clone();
+            cx.open_window(options, move |window, cx| {
+                let view =
+                    cx.new(|cx| KotoAppView::new(core_c, Box::new(bridge), true, window, cx));
+                cx.new(|cx| Root::new(view, window, cx))
+            })
+            .detach();
+
+            cx.activate(true);
+        });
 }

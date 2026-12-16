@@ -130,12 +130,34 @@ object GithubAppUpdater {
             if (name == "manifest.json.sig") sigUrl = dl
         }
 
-        if (manifestUrl.isBlank() || sigUrl.isBlank()) {
-            throw IOException("Bản phát hành $tagName thiếu manifest.json hoặc chữ ký số manifest.json.sig.")
+        val (manifestBytes, sigBytes) = if (manifestUrl.isNotBlank() && sigUrl.isNotBlank()) {
+            Pair(
+                fetcher(manifestUrl, repo, MAX_MANIFEST_BYTES),
+                fetcher(sigUrl, repo, MAX_SIG_BYTES)
+            )
+        } else {
+            val rawBase = "https://raw.githubusercontent.com/$repo/updater-metadata"
+            val candidates = listOf(
+                "$rawBase/releases/$tagName/manifest.json" to "$rawBase/releases/$tagName/manifest.json.sig",
+                "$rawBase/latest/manifest.json" to "$rawBase/latest/manifest.json.sig"
+            )
+            var fetched: Pair<ByteArray, ByteArray>? = null
+            var lastErr: Exception? = null
+            for ((mCandidate, sCandidate) in candidates) {
+                try {
+                    fetched = Pair(
+                        fetcher(mCandidate, repo, MAX_MANIFEST_BYTES),
+                        fetcher(sCandidate, repo, MAX_SIG_BYTES)
+                    )
+                    break
+                } catch (e: Exception) {
+                    lastErr = e
+                }
+            }
+            fetched ?: throw IOException(
+                "Bản phát hành $tagName thiếu metadata xác thực từ updater-metadata (${lastErr?.message ?: "unknown"})."
+            )
         }
-
-        val manifestBytes = fetcher(manifestUrl, repo, MAX_MANIFEST_BYTES)
-        val sigBytes = fetcher(sigUrl, repo, MAX_SIG_BYTES)
         val sigText = String(sigBytes, Charsets.UTF_8)
 
         if (!UpdateVerifier.verifyEd25519Signature(manifestBytes, sigText, publicKeyB64)) {

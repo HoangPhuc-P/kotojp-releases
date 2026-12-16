@@ -17,6 +17,8 @@ pub const UPDATE_PUBLIC_KEY_B64: &str = env!("KOTOJP_UPDATE_PUBKEY");
 const MAX_MANIFEST_BYTES: usize = 512 * 1024;
 const MAX_SIG_BYTES: usize = 4 * 1024;
 const MIN_FREE_SPACE_BYTES: u64 = 50 * 1024 * 1024;
+const MAX_ZIP_EXTRACT_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_ZIP_ENTRIES: usize = 256;
 
 #[derive(Debug, Clone)]
 pub struct UpdateCheckResult {
@@ -124,6 +126,7 @@ pub fn validate_https_github_url(url_str: &str, repo: &str) -> Result<reqwest::U
         host.as_str(),
         "api.github.com"
             | "github.com"
+            | "raw.githubusercontent.com"
             | "objects.githubusercontent.com"
             | "release-assets.githubusercontent.com"
     );
@@ -137,6 +140,14 @@ pub fn validate_https_github_url(url_str: &str, repo: &str) -> Result<reqwest::U
         if !actual_path.starts_with(&expected_prefix) {
             return Err(
                 "Đường dẫn tải trên github.com không thuộc repo phát hành chính thức.".into(),
+            );
+        }
+    } else if host == "raw.githubusercontent.com" {
+        let expected_prefix = format!("/{}/updater-metadata/", repo.to_ascii_lowercase());
+        let actual_path = parsed.path().to_ascii_lowercase();
+        if !actual_path.starts_with(&expected_prefix) {
+            return Err(
+                "Đường dẫn metadata trên raw.githubusercontent.com không thuộc nhánh updater-metadata chính thức.".into(),
             );
         }
     }
@@ -404,41 +415,8 @@ pub async fn check_for_update(state: &UpdaterState) -> Result<UpdateCheckResult,
         guard.cached_release_json = Some(release_json_str);
     }
 
-    let manifest_asset = release
-        .assets
-        .iter()
-        .find(|a| a.name == "manifest.json")
-        .ok_or_else(|| {
-            format!(
-                "Bản phát hành {} thiếu tệp manifest.json.",
-                release.tag_name
-            )
-        })?;
-    let sig_asset = release
-        .assets
-        .iter()
-        .find(|a| a.name == "manifest.json.sig")
-        .ok_or_else(|| {
-            format!(
-                "Bản phát hành {} thiếu chữ ký số manifest.json.sig.",
-                release.tag_name
-            )
-        })?;
-
-    let manifest_bytes = download_small_asset(
-        &client,
-        &manifest_asset.browser_download_url,
-        GITHUB_REPO,
-        MAX_MANIFEST_BYTES,
-    )
-    .await?;
-    let sig_bytes = download_small_asset(
-        &client,
-        &sig_asset.browser_download_url,
-        GITHUB_REPO,
-        MAX_SIG_BYTES,
-    )
-    .await?;
+    let (manifest_bytes, sig_bytes) =
+        fetch_signed_manifest_and_sig(&client, &release, GITHUB_REPO).await?;
     let sig_str = String::from_utf8(sig_bytes)
         .map_err(|_| "Chữ ký manifest.json.sig không đúng mã hóa UTF-8.".to_string())?;
 
@@ -518,6 +496,181 @@ pub async fn check_for_update(state: &UpdaterState) -> Result<UpdateCheckResult,
         release_notes: notes,
         verified: true,
     })
+}
+
+fn find_preferred_exe(candidates: &[PathBuf]) -> Option<PathBuf> {
+    candidates
+        .iter()
+        .find(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.eq_ignore_ascii_case("KotoJP.exe"))
+        })
+        .cloned()
+        .or_else(|| candidates.first().cloned())
+}
+
+/// Safely extract a portable Windows `.zip` update package, blocking Zip-Slip and zip bombs.
+pub fn extract_windows_zip_safe(
+    zip_path: &Path,
+    extract_dir: &Path,
+) -> Result<(PathBuf, Option<PathBuf>), String> {
+    let file = std::fs::File::open(zip_path)
+        .map_err(|e| format!("Không mở được gói ZIP cập nhật: {}", e))?;
+    let mut archive = zip::ZipArchive::new(file)
+        .map_err(|_| "Tệp ZIP tải về bị hỏng hoặc không đúng định dạng.".to_string())?;
+
+    if archive.len() > MAX_ZIP_ENTRIES {
+        return Err("Gói ZIP cập nhật chứa quá nhiều tệp không hợp lệ.".into());
+    }
+
+    std::fs::create_dir_all(extract_dir)
+        .map_err(|e| format!("Không tạo được thư mục giải nén cập nhật: {}", e))?;
+
+    let mut total_written: u64 = 0;
+    let mut exe_candidates = Vec::new();
+    let mut buf = [0u8; 32 * 1024];
+
+    for idx in 0..archive.len() {
+        let mut entry = archive
+            .by_index(idx)
+            .map_err(|e| format!("Lỗi đọc mục trong gói ZIP: {}", e))?;
+
+        let raw_name = entry.name().to_string();
+        if raw_name.contains('\\') && raw_name.starts_with('\\') {
+            return Err("Gói ZIP chứa đường dẫn tuyệt đối không an toàn.".into());
+        }
+        let Some(rel_path) = entry.enclosed_name().map(|p| p.to_path_buf()) else {
+            return Err(format!(
+                "Từ chối giải nén đường dẫn không an toàn (Zip-Slip): {}",
+                raw_name
+            ));
+        };
+        if rel_path.is_absolute()
+            || rel_path.components().any(|c| {
+                matches!(
+                    c,
+                    std::path::Component::ParentDir
+                        | std::path::Component::RootDir
+                        | std::path::Component::Prefix(_)
+                )
+            })
+        {
+            return Err(format!(
+                "Từ chối giải nén đường dẫn không an toàn: {}",
+                raw_name
+            ));
+        }
+
+        if entry.is_dir() {
+            continue;
+        }
+
+        let dest = extract_dir.join(&rel_path);
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Không tạo được thư mục giải nén: {}", e))?;
+        }
+
+        let mut out_file = std::fs::File::create(&dest)
+            .map_err(|e| format!("Không thể ghi file giải nén {:?}: {}", rel_path, e))?;
+        loop {
+            let n = entry
+                .read(&mut buf)
+                .map_err(|e| format!("Lỗi giải nén dữ liệu ZIP: {}", e))?;
+            if n == 0 {
+                break;
+            }
+            total_written = total_written.saturating_add(n as u64);
+            if total_written > MAX_ZIP_EXTRACT_BYTES {
+                return Err("Dung lượng giải nén vượt quá giới hạn an toàn cho phép.".into());
+            }
+            out_file
+                .write_all(&buf[..n])
+                .map_err(|e| format!("Lỗi ghi đĩa khi giải nén ZIP: {}", e))?;
+        }
+        out_file
+            .flush()
+            .map_err(|e| format!("Lỗi hoàn tất giải nén ZIP: {}", e))?;
+
+        if dest
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+        {
+            exe_candidates.push(dest);
+        }
+    }
+
+    let exe_path = find_preferred_exe(&exe_candidates)
+        .ok_or_else(|| "Gói ZIP cập nhật không chứa file thực thi KotoJP.exe.".to_string())?;
+    verify_pe_header(&exe_path)?;
+    let companion_dir = exe_path.parent().map(|p| p.to_path_buf());
+    Ok((exe_path, companion_dir))
+}
+
+async fn fetch_signed_manifest_and_sig(
+    client: &reqwest::Client,
+    release: &GithubReleasePayload,
+    repo: &str,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let tag = &release.tag_name;
+    let raw_base = format!(
+        "https://raw.githubusercontent.com/{}/updater-metadata",
+        repo
+    );
+    let candidate_pairs = [
+        (
+            format!("{}/releases/{}/manifest.json", raw_base, tag),
+            format!("{}/releases/{}/manifest.json.sig", raw_base, tag),
+        ),
+        (
+            format!("{}/latest/manifest.json", raw_base),
+            format!("{}/latest/manifest.json.sig", raw_base),
+        ),
+    ];
+
+    for (m_url, s_url) in candidate_pairs {
+        if let (Ok(m_bytes), Ok(s_bytes)) = (
+            download_small_asset(client, &m_url, repo, MAX_MANIFEST_BYTES).await,
+            download_small_asset(client, &s_url, repo, MAX_SIG_BYTES).await,
+        ) {
+            return Ok((m_bytes, s_bytes));
+        }
+    }
+
+    // Legacy fallback: read from Release assets when updating from an older release format.
+    let manifest_asset = release
+        .assets
+        .iter()
+        .find(|a| a.name == "manifest.json")
+        .ok_or_else(|| {
+            format!(
+                "Không tìm thấy metadata xác thực (manifest.json) cho bản {}.",
+                release.tag_name
+            )
+        })?;
+    let sig_asset = release
+        .assets
+        .iter()
+        .find(|a| a.name == "manifest.json.sig")
+        .ok_or_else(|| {
+            format!(
+                "Không tìm thấy chữ ký số (manifest.json.sig) cho bản {}.",
+                release.tag_name
+            )
+        })?;
+
+    let m_bytes = download_small_asset(
+        client,
+        &manifest_asset.browser_download_url,
+        repo,
+        MAX_MANIFEST_BYTES,
+    )
+    .await?;
+    let s_bytes =
+        download_small_asset(client, &sig_asset.browser_download_url, repo, MAX_SIG_BYTES).await?;
+    Ok((m_bytes, s_bytes))
 }
 
 fn emit_progress(
@@ -639,6 +792,7 @@ fn spawn_atomic_swap_helper(
     update_dir: &Path,
     target_exe: &Path,
     new_exe: &Path,
+    companion_dir: Option<&Path>,
     needs_elevation: bool,
 ) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
@@ -647,7 +801,8 @@ fn spawn_atomic_swap_helper(
     let script_content = r#"param(
     [Parameter(Mandatory=$true)][string]$TargetExe,
     [Parameter(Mandatory=$true)][string]$NewExe,
-    [Parameter(Mandatory=$true)][int]$TargetPid
+    [Parameter(Mandatory=$true)][int]$TargetPid,
+    [string]$CompanionDir = ""
 )
 $ErrorActionPreference = "Stop"
 $deadline = (Get-Date).AddSeconds(20)
@@ -667,6 +822,14 @@ try {
         $movedOld = $true
     }
     Move-Item -LiteralPath $NewExe -Destination $TargetExe -Force
+    if (-not [string]::IsNullOrWhiteSpace($CompanionDir) -and (Test-Path -LiteralPath $CompanionDir)) {
+        $targetDir = Split-Path -Parent $TargetExe
+        Get-ChildItem -LiteralPath $CompanionDir -File -ErrorAction SilentlyContinue | Where-Object {
+            $_.Extension -notin @('.exe', '.bak', '.db')
+        } | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $targetDir $_.Name) -Force -ErrorAction SilentlyContinue
+        }
+    }
     Start-Process -FilePath $TargetExe
 } catch {
     if ($movedOld -and (Test-Path -LiteralPath $bakExe) -and -not (Test-Path -LiteralPath $TargetExe)) {
@@ -682,14 +845,19 @@ try {
         .map_err(|e| format!("Không thể tạo script cập nhật: {}", e))?;
 
     let pid_str = std::process::id().to_string();
+    let comp_str = companion_dir
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
     if needs_elevation {
         let sq = |p: &Path| p.to_string_lossy().replace('\'', "''");
+        let sq_s = |s: &str| s.replace('\'', "''");
         let ps_elevate = format!(
-            "Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File','{}','-TargetExe','{}','-NewExe','{}','-TargetPid','{}') -Verb RunAs",
+            "Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File','{}','-TargetExe','{}','-NewExe','{}','-TargetPid','{}','-CompanionDir','{}') -Verb RunAs",
             sq(&script_path),
             sq(target_exe),
             sq(new_exe),
-            pid_str
+            pid_str,
+            sq_s(&comp_str)
         );
         std::process::Command::new("powershell.exe")
             .args([
@@ -718,6 +886,8 @@ try {
                 &new_exe.to_string_lossy(),
                 "-TargetPid",
                 &pid_str,
+                "-CompanionDir",
+                &comp_str,
             ])
             .creation_flags(0x08000000)
             .spawn()
@@ -731,6 +901,7 @@ fn spawn_atomic_swap_helper(
     _update_dir: &Path,
     _target_exe: &Path,
     _new_exe: &Path,
+    _companion_dir: Option<&Path>,
     _needs_elevation: bool,
 ) -> Result<(), String> {
     Err("Tự động cài đặt bản cập nhật chỉ hỗ trợ trên Windows.".into())
@@ -852,16 +1023,30 @@ pub async fn download_and_apply_update(
         return Err("Mã kiểm tra SHA-256 không khớp! Đã hủy cài đặt để đảm bảo an toàn.".into());
     }
 
-    if let Err(err) = verify_pe_header(&part_path) {
-        let _ = std::fs::remove_file(&part_path);
-        return Err(err);
-    }
-
-    if final_new_path.exists() {
-        let _ = std::fs::remove_file(&final_new_path);
-    }
-    std::fs::rename(&part_path, &final_new_path)
-        .map_err(|e| format!("Không thể chuẩn bị file thực thi mới: {}", e))?;
+    let (final_new_exe, companion_dir): (PathBuf, Option<PathBuf>) =
+        if update.filename.to_ascii_lowercase().ends_with(".zip") {
+            let zip_path = update_dir.join(&update.filename);
+            if zip_path.exists() {
+                let _ = std::fs::remove_file(&zip_path);
+            }
+            std::fs::rename(&part_path, &zip_path)
+                .map_err(|e| format!("Không thể chuẩn bị gói ZIP mới: {}", e))?;
+            let extract_dir = update_dir.join("extracted");
+            let extracted = extract_windows_zip_safe(&zip_path, &extract_dir)?;
+            let _ = std::fs::remove_file(&zip_path);
+            extracted
+        } else {
+            if let Err(err) = verify_pe_header(&part_path) {
+                let _ = std::fs::remove_file(&part_path);
+                return Err(err);
+            }
+            if final_new_path.exists() {
+                let _ = std::fs::remove_file(&final_new_path);
+            }
+            std::fs::rename(&part_path, &final_new_path)
+                .map_err(|e| format!("Không thể chuẩn bị file thực thi mới: {}", e))?;
+            (final_new_path, None)
+        };
 
     emit_progress(
         &on_progress,
@@ -871,16 +1056,16 @@ pub async fn download_and_apply_update(
         "Đang kiểm tra khởi chạy an toàn...",
     );
 
-    if let Err(err) = run_preflight_self_test(&final_new_path) {
-        let _ = std::fs::remove_file(&final_new_path);
+    if let Err(err) = run_preflight_self_test(&final_new_exe) {
+        let _ = std::fs::remove_file(&final_new_exe);
         return Err(err);
     }
 
     let current_exe = std::env::current_exe()
         .map_err(|e| format!("Không xác định được đường dẫn ứng dụng hiện tại: {}", e))?;
 
-    if let Err(err) = verify_authenticode_if_current_signed(&current_exe, &final_new_path) {
-        let _ = std::fs::remove_file(&final_new_path);
+    if let Err(err) = verify_authenticode_if_current_signed(&current_exe, &final_new_exe) {
+        let _ = std::fs::remove_file(&final_new_exe);
         return Err(err);
     }
 
@@ -894,7 +1079,13 @@ pub async fn download_and_apply_update(
 
     let _ = core.stop_lan_sync_server();
     let needs_elevation = !is_parent_writable(&current_exe);
-    spawn_atomic_swap_helper(&update_dir, &current_exe, &final_new_path, needs_elevation)?;
+    spawn_atomic_swap_helper(
+        &update_dir,
+        &current_exe,
+        &final_new_exe,
+        companion_dir.as_deref(),
+        needs_elevation,
+    )?;
     std::process::exit(0);
 }
 
@@ -913,10 +1104,27 @@ mod tests {
             .is_ok()
         );
         assert!(validate_https_github_url(
-            "https://github.com/HoangPhuc-P/kotojp-releases/releases/download/v2.4.0/KotoJP-windows-x64.exe",
+            "https://github.com/HoangPhuc-P/kotojp-releases/releases/download/v2.7.0/KotoJP-windows-x64.zip",
             "HoangPhuc-P/kotojp-releases"
         )
         .is_ok());
+        assert!(validate_https_github_url(
+            "https://raw.githubusercontent.com/HoangPhuc-P/kotojp-releases/updater-metadata/latest/manifest.json",
+            "HoangPhuc-P/kotojp-releases"
+        )
+        .is_ok());
+        assert!(
+            validate_https_github_url(
+                "https://raw.githubusercontent.com/HoangPhuc-P/kotojp-releases/main/manifest.json",
+                "HoangPhuc-P/kotojp-releases"
+            )
+            .is_err()
+        );
+        assert!(validate_https_github_url(
+            "https://raw.githubusercontent.com/other/repo/updater-metadata/latest/manifest.json",
+            "HoangPhuc-P/kotojp-releases"
+        )
+        .is_err());
         assert!(validate_https_github_url(
             "https://objects.githubusercontent.com/github-production-release-asset-123/asset.exe",
             "HoangPhuc-P/kotojp-releases"
@@ -1008,5 +1216,51 @@ mod tests {
         assert_eq!(GITHUB_REPO, "HoangPhuc-P/kotojp-releases");
         let decoded = BASE64.decode(UPDATE_PUBLIC_KEY_B64.trim()).unwrap();
         assert_eq!(decoded.len(), 32);
+    }
+
+    #[test]
+    fn test_extract_windows_zip_safe_and_blocks_zip_slip() {
+        use zip::write::SimpleFileOptions;
+
+        let tmp = std::env::temp_dir().join(format!("kotojp_zip_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let mut pe_stub = vec![0u8; 128];
+        pe_stub[0] = b'M';
+        pe_stub[1] = b'Z';
+        pe_stub[0x3c] = 64;
+        pe_stub[64..68].copy_from_slice(b"PE\0\0");
+
+        let ok_zip = tmp.join("ok.zip");
+        {
+            let f = std::fs::File::create(&ok_zip).unwrap();
+            let mut zw = zip::ZipWriter::new(f);
+            zw.start_file("KotoJP/KotoJP.exe", SimpleFileOptions::default())
+                .unwrap();
+            zw.write_all(&pe_stub).unwrap();
+            zw.start_file("KotoJP/HuongDanSuDung.txt", SimpleFileOptions::default())
+                .unwrap();
+            zw.write_all(b"Huong dan nhanh").unwrap();
+            zw.finish().unwrap();
+        }
+        let extract_ok = tmp.join("out_ok");
+        let (exe_p, comp_dir) = extract_windows_zip_safe(&ok_zip, &extract_ok).unwrap();
+        assert!(exe_p.is_file());
+        assert_eq!(exe_p.file_name().unwrap(), "KotoJP.exe");
+        assert!(comp_dir.unwrap().join("HuongDanSuDung.txt").is_file());
+
+        let evil_zip = tmp.join("evil.zip");
+        {
+            let f = std::fs::File::create(&evil_zip).unwrap();
+            let mut zw = zip::ZipWriter::new(f);
+            zw.start_file("../evil.exe", SimpleFileOptions::default())
+                .unwrap();
+            zw.write_all(&pe_stub).unwrap();
+            zw.finish().unwrap();
+        }
+        assert!(extract_windows_zip_safe(&evil_zip, &tmp.join("out_evil")).is_err());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

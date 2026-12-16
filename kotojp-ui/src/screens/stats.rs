@@ -15,9 +15,10 @@ use gpui_component::input::Input;
 pub fn render_stats(
     app: &mut KotoAppView,
     theme: &KotoTheme,
-    _window: &mut Window,
+    window: &mut Window,
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
+    let content_w = (f32::from(window.viewport_size().width) - 268.0).max(320.0);
     // 1. Update Card
     let mut update_card = koto_card(theme).flex().flex_col().gap(px(10.0)).child(
         div()
@@ -297,7 +298,7 @@ pub fn render_stats(
                 .flex_row()
                 .items_center()
                 .gap(px(8.0))
-                .child(div().flex_1().child(Input::new(&app.peer_addr_input_state).cleanable(true)))
+                .child(div().flex_1().min_w(px(0.0)).child(Input::new(&app.peer_addr_input_state).cleanable(true)))
                 .child(
                     koto_button(
                         "lan-sync-peer",
@@ -461,9 +462,11 @@ pub fn render_stats(
                         div()
                             .flex()
                             .flex_row()
+                            .flex_wrap()
                             .items_baseline()
                             .gap(px(8.0))
                             .flex_1()
+                            .min_w(px(0.0))
                             .child(
                                 div()
                                     .font_family(FONT_JP_FAMILY)
@@ -493,7 +496,8 @@ pub fn render_stats(
     }
 
     let right_col = div()
-        .flex_1()
+        .min_w(px(0.0))
+        .w_full()
         .flex()
         .flex_col()
         .gap(px(14.0))
@@ -515,20 +519,34 @@ pub fn render_stats(
         .child(leech_card);
 
     let left_col = div()
-        .flex_1()
+        .min_w(px(0.0))
+        .w_full()
         .flex()
         .flex_col()
         .gap(px(14.0))
         .child(update_card)
         .child(sync_card);
 
-    div()
-        .flex()
-        .flex_row()
-        .items_start()
-        .gap(px(16.0))
-        .w_full()
-        .child(left_col)
-        .child(right_col)
-        .into_any_element()
+    if content_w >= 840.0 {
+        div()
+            .flex()
+            .flex_row()
+            .items_start()
+            .gap(px(16.0))
+            .w_full()
+            .min_w(px(0.0))
+            .child(left_col.flex_1())
+            .child(right_col.flex_1())
+            .into_any_element()
+    } else {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(14.0))
+            .w_full()
+            .min_w(px(0.0))
+            .child(left_col)
+            .child(right_col)
+            .into_any_element()
+    }
 }

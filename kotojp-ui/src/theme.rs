@@ -252,6 +252,7 @@ pub fn sync_gpui_component_theme(mode: ThemeMode, window: Option<&mut Window>, c
         t.font_family = FONT_UI_FAMILY.into();
         t.radius = px(10.0);
         t.radius_lg = px(16.0);
+        t.scrollbar_mode = gpui_component::scroll::ScrollbarMode::Always;
         t.colors.background = kt.surface;
         t.colors.foreground = kt.text_primary;
         t.colors.border = kt.border_strong;
@@ -267,7 +268,7 @@ pub fn sync_gpui_component_theme(mode: ThemeMode, window: Option<&mut Window>, c
         t.colors.muted_foreground = kt.text_muted;
         t.colors.accent = kt.primary_soft;
         t.colors.accent_foreground = kt.on_primary_soft;
-        t.colors.scrollbar = kt.background;
+        t.colors.scrollbar = gpui::hsla(0.0, 0.0, 0.5, 0.08);
         t.colors.scrollbar_thumb = kt.border_strong;
         t.colors.scrollbar_thumb_hover = kt.primary;
         t.colors.title_bar = kt.surface;

@@ -37,6 +37,24 @@ class UpdateVerifierTest {
                 repo
             )
         )
+        assertTrue(
+            UpdateVerifier.isAllowedHttpsUrl(
+                "https://raw.githubusercontent.com/HoangPhuc-P/kotojp-releases/updater-metadata/latest/manifest.json",
+                repo
+            )
+        )
+        assertFalse(
+            UpdateVerifier.isAllowedHttpsUrl(
+                "https://raw.githubusercontent.com/HoangPhuc-P/kotojp-releases/main/manifest.json",
+                repo
+            )
+        )
+        assertFalse(
+            UpdateVerifier.isAllowedHttpsUrl(
+                "https://raw.githubusercontent.com/someone/else/updater-metadata/latest/manifest.json",
+                repo
+            )
+        )
         assertFalse(
             UpdateVerifier.isAllowedHttpsUrl(
                 "http://github.com/HoangPhuc-P/kotojp-releases/releases/download/v2.4.0/KotoJP-android.apk",
@@ -175,5 +193,69 @@ class UpdateVerifierTest {
         assertEquals("HoangPhuc-P/kotojp-releases", BuildConfig.GITHUB_REPO)
         val raw = Base64.getDecoder().decode(BuildConfig.UPDATE_PUBLIC_KEY)
         assertEquals(32, raw.size)
+    }
+
+    @Test
+    fun signedReleaseParsing_usesUpdaterMetadataBranchWhenManifestAbsentFromAssets() {
+        val spec = EdDSANamedCurveTable.getByName(EdDSANamedCurveTable.ED_25519)
+        val seed = ByteArray(32) { 19 }
+        val privKey = EdDSAPrivateKey(EdDSAPrivateKeySpec(seed, spec))
+        val pubB64 = Base64.getEncoder().encodeToString(privKey.a.toByteArray())
+
+        val manifestJson = """
+            {
+              "schema_version": 1,
+              "app": "KotoJP",
+              "repo": "HoangPhuc-P/kotojp-releases",
+              "version": "2.7.0",
+              "tag": "v2.7.0",
+              "release_notes": "Clean 2-asset release",
+              "android": {
+                "filename": "KotoJP-android.apk",
+                "version_code": 9,
+                "size": 222222,
+                "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "download_url": "https://github.com/HoangPhuc-P/kotojp-releases/releases/download/v2.7.0/KotoJP-android.apk"
+              }
+            }
+        """.trimIndent()
+        val manifestBytes = manifestJson.toByteArray(Charsets.UTF_8)
+        val signer = EdDSAEngine(MessageDigest.getInstance(spec.hashAlgorithm))
+        signer.initSign(privKey)
+        signer.update(manifestBytes)
+        val sigBytes = Base64.getEncoder().encode(signer.sign())
+
+        // Public Release assets contain ONLY the APK (no manifest.json or .sig clutter)
+        val releaseJson = """
+            {
+              "tag_name": "v2.7.0",
+              "body": "Release notes",
+              "assets": [
+                {
+                  "name": "KotoJP-android.apk",
+                  "size": 222222,
+                  "browser_download_url": "https://github.com/HoangPhuc-P/kotojp-releases/releases/download/v2.7.0/KotoJP-android.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val requestedUrls = mutableListOf<String>()
+        val result = GithubAppUpdater.parseAndVerifyRelease(
+            releaseBody = releaseJson,
+            repo = "HoangPhuc-P/kotojp-releases",
+            publicKeyB64 = pubB64,
+            currentVersionName = "2.6.0",
+            currentVersionCode = 8,
+            fetcher = { url, _, _ ->
+                requestedUrls.add(url)
+                if (url.endsWith("manifest.json.sig")) sigBytes else manifestBytes
+            }
+        )
+        assertTrue(result is UpdateCheckResult.Available)
+        val avail = (result as UpdateCheckResult.Available).update
+        assertEquals("2.7.0", avail.versionName)
+        assertEquals(9, avail.versionCode)
+        assertTrue(requestedUrls.any { it.contains("/updater-metadata/releases/v2.7.0/manifest.json") })
     }
 }

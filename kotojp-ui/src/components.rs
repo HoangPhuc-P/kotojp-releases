@@ -33,6 +33,7 @@ pub fn koto_card(theme: &KotoTheme) -> Div {
         0.32_f32
     };
     div()
+        .min_w(px(0.0))
         .bg(theme.surface)
         .border_1()
         .border_color(theme.border_strong)
@@ -50,6 +51,7 @@ pub fn koto_card(theme: &KotoTheme) -> Div {
 /// Soft tinted card container for sub-sections, examples, and callouts.
 pub fn koto_soft_card(bg: Hsla, border: Hsla) -> Div {
     div()
+        .min_w(px(0.0))
         .bg(bg)
         .border_1()
         .border_color(border)
@@ -64,6 +66,30 @@ pub fn koto_button(
     label: impl Into<SharedString>,
     variant: ButtonVariant,
     height_px: f32,
+    theme: &KotoTheme,
+) -> Stateful<Div> {
+    koto_button_inner(id, icon, label, variant, height_px, false, theme)
+}
+
+/// Variant of `koto_button` whose label truncates gracefully inside narrow flex rows.
+pub fn koto_button_truncated(
+    id: impl Into<ElementId>,
+    icon: Option<&'static str>,
+    label: impl Into<SharedString>,
+    variant: ButtonVariant,
+    height_px: f32,
+    theme: &KotoTheme,
+) -> Stateful<Div> {
+    koto_button_inner(id, icon, label, variant, height_px, true, theme)
+}
+
+fn koto_button_inner(
+    id: impl Into<ElementId>,
+    icon: Option<&'static str>,
+    label: impl Into<SharedString>,
+    variant: ButtonVariant,
+    height_px: f32,
+    truncate_label: bool,
     theme: &KotoTheme,
 ) -> Stateful<Div> {
     let (bg, fg, border, hover_bg) = match variant {
@@ -112,19 +138,25 @@ pub fn koto_button(
         .cursor_pointer()
         .hover(move |s| s.bg(hover_bg));
 
+    if truncate_label {
+        el = el.min_w(px(0.0)).overflow_hidden().justify_start();
+    }
+
     if let Some(ico) = icon {
         el = el.child(svg_icon(ico, (height_px * 0.44).clamp(13.0, 17.0), fg));
     }
     if has_label {
-        el = el.child(
-            div()
-                .font_family(FONT_UI_FAMILY)
-                .text_size(px(13.5))
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(fg)
-                .whitespace_nowrap()
-                .child(label_str),
-        );
+        let mut lbl = div()
+            .font_family(FONT_UI_FAMILY)
+            .text_size(px(13.5))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(fg);
+        if truncate_label {
+            lbl = lbl.min_w(px(0.0)).overflow_hidden().truncate();
+        } else {
+            lbl = lbl.whitespace_nowrap();
+        }
+        el = el.child(lbl.child(label_str));
     }
     el
 }
@@ -612,6 +644,7 @@ pub fn koto_heatmap_30d(days: &[DailyStat], theme: &KotoTheme) -> Div {
                 div()
                     .id(("hm-cell", r_idx * 15 + c_idx))
                     .flex_1()
+                    .min_w(px(0.0))
                     .h(px(20.0))
                     .rounded(px(5.0))
                     .bg(cell_col)
@@ -655,8 +688,10 @@ pub fn koto_heatmap_30d(days: &[DailyStat], theme: &KotoTheme) -> Div {
     let mut legend = div()
         .flex()
         .flex_row()
+        .flex_wrap()
         .items_center()
         .justify_between()
+        .gap(px(6.0))
         .pt(px(4.0))
         .child(
             div()

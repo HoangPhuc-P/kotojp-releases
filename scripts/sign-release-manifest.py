@@ -248,9 +248,9 @@ def cmd_self_test(_: argparse.Namespace) -> int:
             pub.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
         ).decode("ascii")
 
-        win = tmp_dir / "KotoJP-windows-x64.exe"
+        win = tmp_dir / "KotoJP-windows-x64.zip"
         and_apk = tmp_dir / "KotoJP-android.apk"
-        win.write_bytes(b"MZ-test-windows-binary")
+        win.write_bytes(b"PK\x03\x04test-windows-zip-archive")
         and_apk.write_bytes(b"PK-test-android-apk")
 
         priv_file = tmp_dir / "test.key"

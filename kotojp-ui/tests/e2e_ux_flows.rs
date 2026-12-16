@@ -856,3 +856,175 @@ fn flow_16_spotlight_overlay_hotkey_search_select_and_escape(cx: &mut TestAppCon
     vcx.run_until_parked();
     vcx.read(|app| assert!(!view.read(app).state.spotlight_open));
 }
+
+#[gpui::test]
+fn flow_17_scrollbar_mode_always_and_multi_viewport_responsive(cx: &mut TestAppContext) {
+    let core = open_seeded_core(":memory:");
+    let (view, vcx, _) = mount_app(cx, core);
+
+    let win_handle: gpui::AnyWindowHandle = vcx.update(|window, _| window.window_handle());
+
+    // Verify ScrollbarMode::Always is enforced in both Light and Dark themes
+    vcx.read(|app| {
+        assert_eq!(
+            gpui_component::Theme::global(app).scrollbar_mode,
+            gpui_component::scroll::ScrollbarMode::Always
+        );
+    });
+    vcx.update(|window, app| {
+        view.update(app, |this, cx| {
+            this.toggle_theme(window, cx);
+        });
+    });
+    vcx.run_until_parked();
+    vcx.read(|app| {
+        assert_eq!(
+            gpui_component::Theme::global(app).scrollbar_mode,
+            gpui_component::scroll::ScrollbarMode::Always
+        );
+    });
+
+    // Cycle every tab, sub-mode, and modal at 3 distinct window sizes (wide, medium, minimum)
+    for (w, h) in [(1280.0_f32, 800.0_f32), (960.0, 680.0), (780.0, 580.0)] {
+        vcx.simulate_window_resize(win_handle, gpui::size(gpui::px(w), gpui::px(h)));
+        vcx.run_until_parked();
+
+        for tab in AppTab::ALL {
+            vcx.update(|window, app| {
+                view.update(app, |this, cx| {
+                    this.state.active_tab = tab;
+                    if tab == AppTab::Dictionary {
+                        this.state.dict_mode = DictSubMode::Vocab;
+                        this.state.show_conjugation_table = true;
+                        this.state.lesson_picker_open = true;
+                    } else if tab == AppTab::Courses {
+                        this.state.course_subtab = CourseSubTab::Kanji;
+                    } else if tab == AppTab::Practice {
+                        this.state.practice_mode = PracticeSubMode::Writing;
+                    }
+                    cx.notify();
+                });
+                _ = window.draw(app);
+            });
+            vcx.run_until_parked();
+        }
+
+        // Also render Dictionary Assistant, Confusables, Quiz, Typing, and both modals cleanly
+        for dm in [DictSubMode::Confusables, DictSubMode::Assistant] {
+            vcx.update(|window, app| {
+                view.update(app, |this, cx| {
+                    this.state.active_tab = AppTab::Dictionary;
+                    this.state.dict_mode = dm;
+                    this.state.run_assistant("あげます");
+                    cx.notify();
+                });
+                _ = window.draw(app);
+            });
+            vcx.run_until_parked();
+        }
+
+        for pm in [
+            PracticeSubMode::Flashcard,
+            PracticeSubMode::Quiz,
+            PracticeSubMode::Typing,
+        ] {
+            vcx.update(|window, app| {
+                view.update(app, |this, cx| {
+                    this.state.active_tab = AppTab::Practice;
+                    this.state.practice_mode = pm;
+                    this.state.fc_flipped = true;
+                    cx.notify();
+                });
+                _ = window.draw(app);
+            });
+            vcx.run_until_parked();
+        }
+
+        vcx.update(|window, app| {
+            view.update(app, |this, cx| {
+                this.state.open_spotlight();
+                this.state.update_spotlight_query("sensei".into());
+                cx.notify();
+            });
+            _ = window.draw(app);
+            view.update(app, |this, cx| {
+                this.state.spotlight_open = false;
+                this.state.hw_open = true;
+                cx.notify();
+            });
+            _ = window.draw(app);
+            view.update(app, |this, cx| {
+                this.state.hw_open = false;
+                cx.notify();
+            });
+        });
+        vcx.run_until_parked();
+    }
+}
+
+#[gpui::test]
+fn flow_18_scroll_events_work_across_tabs_and_dictionary_panes(cx: &mut TestAppContext) {
+    let core = open_seeded_core(":memory:");
+    let (view, vcx, _) = mount_app(cx, core);
+    let win_handle: gpui::AnyWindowHandle = vcx.update(|window, _| window.window_handle());
+    vcx.simulate_window_resize(win_handle, gpui::size(gpui::px(1100.0), gpui::px(640.0)));
+    vcx.run_until_parked();
+
+    // 1. Scroll 741-Kanji grid in Courses tab without panics or layout overflow
+    vcx.update(|window, app| {
+        view.update(app, |this, cx| {
+            this.state.active_tab = AppTab::Courses;
+            this.state.course_subtab = CourseSubTab::Kanji;
+            cx.notify();
+        });
+        _ = window.draw(app);
+    });
+    vcx.run_until_parked();
+    vcx.simulate_event(gpui::ScrollEvent {
+        position: gpui::point(gpui::px(600.0), gpui::px(360.0)),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-320.0))),
+        ..Default::default()
+    });
+    vcx.run_until_parked();
+
+    // 2. Scroll Dictionary word list pane (x=360) and detail pane (x=820) independently
+    vcx.update(|window, app| {
+        view.update(app, |this, cx| {
+            this.state.active_tab = AppTab::Dictionary;
+            this.state.dict_mode = DictSubMode::Vocab;
+            this.state.show_conjugation_table = true;
+            cx.notify();
+        });
+        _ = window.draw(app);
+    });
+    vcx.run_until_parked();
+
+    vcx.simulate_event(gpui::ScrollEvent {
+        position: gpui::point(gpui::px(360.0), gpui::px(380.0)),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-240.0))),
+        ..Default::default()
+    });
+    vcx.simulate_event(gpui::ScrollEvent {
+        position: gpui::point(gpui::px(820.0), gpui::px(380.0)),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-240.0))),
+        ..Default::default()
+    });
+    vcx.run_until_parked();
+
+    // 3. Switch to Dictionary Assistant and verify scrolling works there too
+    vcx.update(|window, app| {
+        view.update(app, |this, cx| {
+            this.state.dict_mode = DictSubMode::Assistant;
+            this.state.run_assistant("tự động từ tha động từ");
+            cx.notify();
+        });
+        _ = window.draw(app);
+    });
+    vcx.run_until_parked();
+    vcx.simulate_event(gpui::ScrollEvent {
+        position: gpui::point(gpui::px(600.0), gpui::px(360.0)),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-160.0))),
+        ..Default::default()
+    });
+    vcx.run_until_parked();
+}

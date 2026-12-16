@@ -14,10 +14,16 @@ use gpui_component::input::Input;
 pub fn render_courses(
     app: &mut KotoAppView,
     theme: &KotoTheme,
-    _window: &mut Window,
+    window: &mut Window,
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
-    let mut root = div().flex().flex_col().gap(px(14.0)).w_full();
+    let content_w = (f32::from(window.viewport_size().width) - 268.0).max(320.0);
+    let mut root = div()
+        .flex()
+        .flex_col()
+        .gap(px(14.0))
+        .w_full()
+        .min_w(px(0.0));
 
     // Top sub-tabs
     root = root.child(
@@ -61,9 +67,16 @@ pub fn render_courses(
     match app.state.course_subtab {
         CourseSubTab::Lessons => {
             let lessons = app.state.lessons.clone();
+            let cols = if content_w >= 860.0 {
+                3
+            } else if content_w >= 540.0 {
+                2
+            } else {
+                1
+            };
             let mut grid = div().flex().flex_col().gap(px(12.0)).w_full();
 
-            for chunk in lessons.chunks(3) {
+            for chunk in lessons.chunks(cols) {
                 let mut row = div().flex().flex_row().gap(px(12.0)).w_full();
                 for l in chunk {
                     let pct = if l.total > 0 {
@@ -81,6 +94,7 @@ pub fn render_courses(
                     row = row.child(
                         koto_card(theme)
                             .flex_1()
+                            .min_w(px(0.0))
                             .flex()
                             .flex_col()
                             .gap(px(10.0))
@@ -90,6 +104,7 @@ pub fn render_courses(
                                     .flex_row()
                                     .items_center()
                                     .justify_between()
+                                    .gap(px(6.0))
                                     .child(koto_badge(
                                         None,
                                         format!("Bài {}", l.lesson),
@@ -129,6 +144,7 @@ pub fn render_courses(
                                 div()
                                     .flex()
                                     .flex_row()
+                                    .flex_wrap()
                                     .gap(px(8.0))
                                     .child(
                                         koto_button(
@@ -172,8 +188,8 @@ pub fn render_courses(
                             ),
                     );
                 }
-                for _ in 0..(3usize.saturating_sub(chunk.len())) {
-                    row = row.child(div().flex_1());
+                for _ in 0..(cols.saturating_sub(chunk.len())) {
+                    row = row.child(div().flex_1().min_w(px(0.0)));
                 }
                 grid = grid.child(row);
             }
@@ -373,8 +389,9 @@ pub fn render_courses(
 
             let list = app.state.kanji_list.clone();
             let sel_kanji_ch = app.state.selected_kanji.as_ref().map(|s| s.kanji.clone());
+            let kanji_cols = ((content_w + 10.0) / 112.0).floor().clamp(3.0, 8.0) as usize;
             let mut grid = div().flex().flex_col().gap(px(10.0)).w_full();
-            for (r_idx, row_items) in list.chunks(7).enumerate() {
+            for (r_idx, row_items) in list.chunks(kanji_cols).enumerate() {
                 let mut row = div().flex().flex_row().gap(px(10.0)).w_full();
                 for (c_idx, k) in row_items.iter().enumerate() {
                     let is_sel = sel_kanji_ch.as_deref() == Some(k.kanji.as_str());
@@ -391,8 +408,10 @@ pub fn render_courses(
 
                     row = row.child(
                         div()
-                            .id(("kanji-tile", r_idx * 7 + c_idx))
+                            .id(("kanji-tile", r_idx * kanji_cols + c_idx))
                             .flex_1()
+                            .min_w(px(0.0))
+                            .overflow_hidden()
                             .h(px(92.0))
                             .rounded(px(14.0))
                             .bg(if is_sel {
@@ -438,6 +457,11 @@ pub fn render_courses(
                             )
                             .child(
                                 div()
+                                    .w_full()
+                                    .min_w(px(0.0))
+                                    .overflow_hidden()
+                                    .truncate()
+                                    .text_center()
                                     .font_family(FONT_UI_FAMILY)
                                     .text_size(px(11.0))
                                     .font_weight(gpui::FontWeight::BOLD)
@@ -450,8 +474,8 @@ pub fn render_courses(
                             ),
                     );
                 }
-                for _ in 0..(7usize.saturating_sub(row_items.len())) {
-                    row = row.child(div().flex_1());
+                for _ in 0..(kanji_cols.saturating_sub(row_items.len())) {
+                    row = row.child(div().flex_1().min_w(px(0.0)));
                 }
                 grid = grid.child(row);
             }

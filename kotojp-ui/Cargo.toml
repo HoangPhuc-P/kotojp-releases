@@ -8,6 +8,7 @@ description = "GPUI 0.3 high-contrast UI for KotoJP Desktop"
 gpui = "=0.3.0"
 gpui-component = "1.0.0"
 kotojp-core = { path = "../kotojp-core" }
+async-channel = "2"
 rand = "0.8"
 serde_json = "1"
 

@@ -1,13 +1,8 @@
 use crate::updater::{self, UpdaterState};
-use global_hotkey::hotkey::{Code, HotKey, Modifiers};
-use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager};
 use kotojp_core::KotoJpCore;
 use kotojp_ui::platform::{PlatformBridge, PlatformEvent, UpdateAvailableInfo, UpdateProgressInfo};
-use muda::{Menu, MenuEvent, MenuItem};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, mpsc};
-use std::time::Duration;
-use tray_icon::{Icon as TrayIconImg, TrayIcon, TrayIconBuilder};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
 fn is_dir_writable(dir: &PathBuf) -> bool {
     if std::fs::create_dir_all(dir).is_err() {
@@ -62,116 +57,98 @@ struct TtsRequest {
     rate: f32,
 }
 
-pub struct WindowsSystemHooks {
-    _tray: Option<TrayIcon>,
-    _hotkey_mgr: Option<GlobalHotKeyManager>,
+#[derive(Clone)]
+pub struct WindowsShutdownHandle {
+    tts_tx: Arc<Mutex<Option<mpsc::Sender<TtsRequest>>>>,
+    active_tts_child: Arc<Mutex<Option<std::process::Child>>>,
 }
 
-impl WindowsSystemHooks {
-    /// Initialize Windows Tray icon + `Ctrl+Shift+J` global hotkey and forward events into `ev_tx`.
-    pub fn init(ev_tx: mpsc::Sender<PlatformEvent>) -> Self {
-        let mut tray = None;
-        let open_i = MenuItem::with_id("open", "Mở KotoJP", true, None);
-        let spot_i = MenuItem::with_id("spotlight", "Tra nhanh (Ctrl+Shift+J)", true, None);
-        let quit_i = MenuItem::with_id("quit", "Thoát", true, None);
-        if let Ok(menu) = Menu::with_items(&[&open_i, &spot_i, &quit_i])
-            && let Ok(img) = image::load_from_memory(include_bytes!("../icons/tray-icon.png"))
+impl WindowsShutdownHandle {
+    /// Cleanly terminate any active TTS worker thread or child `powershell.exe` process.
+    pub fn shutdown(&self) {
+        if let Ok(mut tx) = self.tts_tx.lock() {
+            tx.take();
+        }
+        if let Ok(mut child_slot) = self.active_tts_child.lock()
+            && let Some(mut ch) = child_slot.take()
         {
-            let rgba = img.into_rgba8();
-            let (w, h) = rgba.dimensions();
-            if let Ok(icon) = TrayIconImg::from_rgba(rgba.into_raw(), w, h) {
-                tray = TrayIconBuilder::new()
-                    .with_menu(Box::new(menu))
-                    .with_tooltip("KotoJP (Ctrl+Shift+J)")
-                    .with_icon(icon)
-                    .build()
-                    .ok();
-            }
-        }
-
-        let mut hotkey_mgr = None;
-        let mut hotkey_id = None;
-        if let Ok(mgr) = GlobalHotKeyManager::new() {
-            let hk = HotKey::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyJ);
-            if mgr.register(hk).is_ok() {
-                hotkey_id = Some(hk.id());
-                hotkey_mgr = Some(mgr);
-            }
-        }
-
-        std::thread::spawn(move || {
-            loop {
-                if let Some(hk_id) = hotkey_id {
-                    while let Ok(ev) = GlobalHotKeyEvent::receiver().try_recv() {
-                        if ev.id == hk_id && ev.state == global_hotkey::HotKeyState::Pressed {
-                            let _ = ev_tx.send(PlatformEvent::OpenSpotlight);
-                        }
-                    }
-                }
-                while let Ok(ev) = MenuEvent::receiver().try_recv() {
-                    match ev.id.0.as_str() {
-                        "open" => {
-                            let _ = ev_tx.send(PlatformEvent::ActivateWindow);
-                        }
-                        "spotlight" => {
-                            let _ = ev_tx.send(PlatformEvent::OpenSpotlight);
-                        }
-                        "quit" => {
-                            let _ = ev_tx.send(PlatformEvent::QuitApp);
-                            return;
-                        }
-                        _ => {}
-                    }
-                }
-                std::thread::sleep(Duration::from_millis(60));
-            }
-        });
-
-        Self {
-            _tray: tray,
-            _hotkey_mgr: hotkey_mgr,
+            let _ = ch.kill();
+            let _ = ch.wait();
         }
     }
 }
 
 pub struct WindowsPlatformBridge {
-    rt: Arc<tokio::runtime::Runtime>,
+    rt: OnceLock<tokio::runtime::Runtime>,
     updater: Arc<UpdaterState>,
-    tts_tx: mpsc::Sender<TtsRequest>,
+    shutdown: WindowsShutdownHandle,
     ev_tx: mpsc::Sender<PlatformEvent>,
     ev_rx: Mutex<mpsc::Receiver<PlatformEvent>>,
+    sig_tx: async_channel::Sender<()>,
+    sig_rx: Mutex<Option<async_channel::Receiver<()>>>,
 }
 
 impl WindowsPlatformBridge {
     pub fn new(ev_tx: mpsc::Sender<PlatformEvent>, ev_rx: mpsc::Receiver<PlatformEvent>) -> Self {
-        let rt = Arc::new(
+        let (sig_tx, sig_rx) = async_channel::unbounded();
+        Self {
+            rt: OnceLock::new(),
+            updater: Arc::new(UpdaterState::default()),
+            shutdown: WindowsShutdownHandle {
+                tts_tx: Arc::new(Mutex::new(None)),
+                active_tts_child: Arc::new(Mutex::new(None)),
+            },
+            ev_tx,
+            ev_rx: Mutex::new(ev_rx),
+            sig_tx,
+            sig_rx: Mutex::new(Some(sig_rx)),
+        }
+    }
+
+    pub fn shutdown_handle(&self) -> WindowsShutdownHandle {
+        self.shutdown.clone()
+    }
+
+    fn runtime(&self) -> &tokio::runtime::Runtime {
+        self.rt.get_or_init(|| {
             tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .worker_threads(2)
                 .build()
-                .expect("tokio runtime"),
-        );
+                .expect("tokio runtime")
+        })
+    }
 
-        let (tts_tx, tts_rx) = mpsc::channel::<TtsRequest>();
-        std::thread::spawn(move || tts_worker_loop(tts_rx));
-
-        Self {
-            rt,
-            updater: Arc::new(UpdaterState::default()),
-            tts_tx,
-            ev_tx,
-            ev_rx: Mutex::new(ev_rx),
+    fn ensure_tts_sender(&self) -> Option<mpsc::Sender<TtsRequest>> {
+        let mut guard = self.shutdown.tts_tx.lock().ok()?;
+        if let Some(tx) = guard.as_ref() {
+            return Some(tx.clone());
         }
+        let (tts_tx, tts_rx) = mpsc::channel::<TtsRequest>();
+        let child_slot = Arc::clone(&self.shutdown.active_tts_child);
+        std::thread::spawn(move || tts_worker_loop(tts_rx, child_slot));
+        *guard = Some(tts_tx.clone());
+        Some(tts_tx)
     }
 }
 
-fn tts_worker_loop(rx: mpsc::Receiver<TtsRequest>) {
-    let mut current_child: Option<std::process::Child> = None;
+impl Drop for WindowsPlatformBridge {
+    fn drop(&mut self) {
+        self.shutdown.shutdown();
+    }
+}
+
+fn tts_worker_loop(
+    rx: mpsc::Receiver<TtsRequest>,
+    child_slot: Arc<Mutex<Option<std::process::Child>>>,
+) {
     while let Ok(mut req) = rx.recv() {
         while let Ok(newer) = rx.try_recv() {
             req = newer;
         }
-        if let Some(mut ch) = current_child.take() {
+        if let Ok(mut slot) = child_slot.lock()
+            && let Some(mut ch) = slot.take()
+        {
             let _ = ch.kill();
             let _ = ch.wait();
         }
@@ -193,12 +170,19 @@ fn tts_worker_loop(rx: mpsc::Receiver<TtsRequest>) {
                 .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
                 .creation_flags(0x08000000)
                 .spawn()
+                && let Ok(mut slot) = child_slot.lock()
             {
-                current_child = Some(child);
+                *slot = Some(child);
             }
         }
         #[cfg(not(target_os = "windows"))]
         let _ = req;
+    }
+    if let Ok(mut slot) = child_slot.lock()
+        && let Some(mut ch) = slot.take()
+    {
+        let _ = ch.kill();
+        let _ = ch.wait();
     }
 }
 
@@ -207,10 +191,12 @@ impl PlatformBridge for WindowsPlatformBridge {
         if text.trim().is_empty() {
             return;
         }
-        let _ = self.tts_tx.send(TtsRequest {
-            text: text.to_string(),
-            rate,
-        });
+        if let Some(tx) = self.ensure_tts_sender() {
+            let _ = tx.send(TtsRequest {
+                text: text.to_string(),
+                rate,
+            });
+        }
     }
 
     fn export_backup_dialog(
@@ -254,7 +240,8 @@ impl PlatformBridge for WindowsPlatformBridge {
     fn trigger_check_update(&self) {
         let updater = Arc::clone(&self.updater);
         let tx = self.ev_tx.clone();
-        self.rt.spawn(async move {
+        let sig = self.sig_tx.clone();
+        self.runtime().spawn(async move {
             let res = updater::check_for_update(&updater)
                 .await
                 .map(|r| UpdateAvailableInfo {
@@ -266,14 +253,17 @@ impl PlatformBridge for WindowsPlatformBridge {
                     up_to_date: r.up_to_date,
                 });
             let _ = tx.send(PlatformEvent::UpdateCheckDone(res));
+            let _ = sig.try_send(());
         });
     }
 
     fn trigger_install_update(&self, core: Arc<KotoJpCore>) {
         let updater = Arc::clone(&self.updater);
         let tx = self.ev_tx.clone();
-        self.rt.spawn(async move {
+        let sig = self.sig_tx.clone();
+        self.runtime().spawn(async move {
             let tx_p = tx.clone();
+            let sig_p = sig.clone();
             let cb = Arc::new(move |ev: updater::UpdateProgressEvent| {
                 let _ = tx_p.send(PlatformEvent::UpdateProgress(UpdateProgressInfo {
                     stage: ev.stage,
@@ -282,18 +272,22 @@ impl PlatformBridge for WindowsPlatformBridge {
                     percent: ev.percent,
                     message: ev.message,
                 }));
+                let _ = sig_p.try_send(());
             });
             if let Err(err) = updater::download_and_apply_update(core, &updater, cb).await {
                 let _ = tx.send(PlatformEvent::UpdateInstallError(err));
+                let _ = sig.try_send(());
             }
         });
     }
 
     fn trigger_lan_sync_peer(&self, core: Arc<KotoJpCore>, peer_addr: String) {
         let tx = self.ev_tx.clone();
+        let sig = self.sig_tx.clone();
         std::thread::spawn(move || {
             let res = core.sync_with_peer(peer_addr).map_err(|e| e.to_string());
             let _ = tx.send(PlatformEvent::LanSyncDone(res));
+            let _ = sig.try_send(());
         });
     }
 
@@ -305,5 +299,9 @@ impl PlatformBridge for WindowsPlatformBridge {
             }
         }
         out
+    }
+
+    fn event_signal(&self) -> Option<async_channel::Receiver<()>> {
+        self.sig_rx.lock().ok().and_then(|mut g| g.take())
     }
 }

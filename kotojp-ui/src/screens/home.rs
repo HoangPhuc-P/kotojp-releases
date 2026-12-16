@@ -14,10 +14,16 @@ use gpui::{
 pub fn render_home(
     app: &mut KotoAppView,
     theme: &KotoTheme,
-    _window: &mut Window,
+    window: &mut Window,
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
-    let mut root = div().flex().flex_col().gap(px(16.0)).w_full();
+    let content_w = (f32::from(window.viewport_size().width) - 268.0).max(320.0);
+    let mut root = div()
+        .flex()
+        .flex_col()
+        .gap(px(16.0))
+        .w_full()
+        .min_w(px(0.0));
 
     // 1. Beginner onboarding banner
     if !app.state.onboarding_done {
@@ -146,12 +152,14 @@ pub fn render_home(
         .border_color(gpui::rgb(0x818CF8))
         .flex()
         .flex_row()
+        .flex_wrap()
         .items_center()
         .justify_between()
         .gap(px(20.0))
         .child(
             div()
                 .flex_1()
+                .min_w(px(240.0))
                 .flex()
                 .flex_col()
                 .gap(px(8.0))
@@ -264,40 +272,55 @@ pub fn render_home(
         ),
     ];
 
-    let mut kpi_row = div().flex().flex_row().gap(px(14.0)).w_full();
-    for (title, val, sub, col) in cards {
-        kpi_row = kpi_row.child(
-            koto_card(theme)
-                .flex_1()
-                .flex()
-                .flex_col()
-                .gap(px(4.0))
-                .child(
-                    div()
-                        .font_family(FONT_UI_FAMILY)
-                        .text_size(px(11.5))
-                        .font_weight(gpui::FontWeight::BOLD)
-                        .text_color(theme.text_muted)
-                        .child(title),
-                )
-                .child(
-                    div()
-                        .font_family(FONT_UI_FAMILY)
-                        .text_size(px(26.0))
-                        .font_weight(gpui::FontWeight::BOLD)
-                        .text_color(col)
-                        .child(val),
-                )
-                .child(
-                    div()
-                        .font_family(FONT_UI_FAMILY)
-                        .text_size(px(12.5))
-                        .text_color(theme.text_secondary)
-                        .child(sub),
-                ),
-        );
+    let mut kpi_grid = div().flex().flex_col().gap(px(12.0)).w_full();
+    let kpi_cols = if content_w >= 860.0 {
+        4
+    } else if content_w >= 480.0 {
+        2
+    } else {
+        1
+    };
+    for chunk in cards.chunks(kpi_cols) {
+        let mut kpi_row = div().flex().flex_row().gap(px(14.0)).w_full();
+        for (title, val, sub, col) in chunk {
+            kpi_row = kpi_row.child(
+                koto_card(theme)
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .font_family(FONT_UI_FAMILY)
+                            .text_size(px(11.5))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(theme.text_muted)
+                            .child(*title),
+                    )
+                    .child(
+                        div()
+                            .font_family(FONT_UI_FAMILY)
+                            .text_size(px(26.0))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(*col)
+                            .child(val.clone()),
+                    )
+                    .child(
+                        div()
+                            .font_family(FONT_UI_FAMILY)
+                            .text_size(px(12.5))
+                            .text_color(theme.text_secondary)
+                            .child(sub.clone()),
+                    ),
+            );
+        }
+        for _ in 0..(kpi_cols.saturating_sub(chunk.len())) {
+            kpi_row = kpi_row.child(div().flex_1().min_w(px(0.0)));
+        }
+        kpi_grid = kpi_grid.child(kpi_row);
     }
-    root = root.child(kpi_row);
+    root = root.child(kpi_grid);
 
     // 4. Activity Heatmap + Quick Practice Actions
     let mut heatmap_card = koto_card(theme)
@@ -442,79 +465,96 @@ pub fn render_home(
     }
     root = root.child(heatmap_card);
 
-    // 5. Suggested Lessons preview (first 3 lessons)
+    // 5. Suggested Lessons preview (responsive 1..3 columns)
     if !app.state.lessons.is_empty() {
-        let mut lesson_row = div().flex().flex_row().gap(px(12.0)).w_full();
-        for l in app.state.lessons.iter().take(3).cloned() {
-            let pct = if l.total > 0 {
-                (l.mastered as f32 / l.total as f32).clamp(0.0_f32, 1.0_f32)
-            } else {
-                0.0_f32
-            };
-            let lid = l.lesson;
-            lesson_row = lesson_row.child(
-                koto_card(theme)
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.0))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
-                            .child(koto_badge(
-                                None,
-                                format!("Bài {}", l.lesson),
-                                theme.primary_soft,
-                                theme.on_primary_soft,
-                                Some(theme.primary),
-                            ))
-                            .child(
-                                div()
-                                    .font_family(FONT_UI_FAMILY)
-                                    .text_size(px(12.0))
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .text_color(theme.text_muted)
-                                    .child(format!("{}/{} từ", l.mastered, l.total)),
+        let preview_lessons: Vec<_> = app.state.lessons.iter().take(3).cloned().collect();
+        let lesson_cols = if content_w >= 820.0 {
+            3
+        } else if content_w >= 520.0 {
+            2
+        } else {
+            1
+        };
+        let mut lesson_grid = div().flex().flex_col().gap(px(12.0)).w_full();
+        for chunk in preview_lessons.chunks(lesson_cols) {
+            let mut lesson_row = div().flex().flex_row().gap(px(12.0)).w_full();
+            for l in chunk {
+                let pct = if l.total > 0 {
+                    (l.mastered as f32 / l.total as f32).clamp(0.0_f32, 1.0_f32)
+                } else {
+                    0.0_f32
+                };
+                let lid = l.lesson;
+                lesson_row = lesson_row.child(
+                    koto_card(theme)
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.0))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(6.0))
+                                .child(koto_badge(
+                                    None,
+                                    format!("Bài {}", l.lesson),
+                                    theme.primary_soft,
+                                    theme.on_primary_soft,
+                                    Some(theme.primary),
+                                ))
+                                .child(
+                                    div()
+                                        .font_family(FONT_UI_FAMILY)
+                                        .text_size(px(12.0))
+                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .text_color(theme.text_muted)
+                                        .child(format!("{}/{} từ", l.mastered, l.total)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(14.5))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child(l.title.clone()),
+                        )
+                        .child(koto_progress_bar(
+                            pct,
+                            6.0,
+                            theme.surface_var,
+                            theme.primary_button,
+                        ))
+                        .child(
+                            div().flex().flex_row().gap(px(8.0)).child(
+                                koto_button(
+                                    ("home-lesson-go", lid as usize),
+                                    Some(icons::PLAY),
+                                    "Ôn bài này",
+                                    ButtonVariant::Secondary,
+                                    30.0,
+                                    theme,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.state.start_flashcard_session(lid);
+                                        this.state.practice_mode = PracticeSubMode::Flashcard;
+                                        this.state.active_tab = AppTab::Practice;
+                                        cx.notify();
+                                    },
+                                )),
                             ),
-                    )
-                    .child(
-                        div()
-                            .font_family(FONT_UI_FAMILY)
-                            .text_size(px(14.5))
-                            .font_weight(gpui::FontWeight::BOLD)
-                            .text_color(theme.text_primary)
-                            .child(l.title.clone()),
-                    )
-                    .child(koto_progress_bar(
-                        pct,
-                        6.0,
-                        theme.surface_var,
-                        theme.primary_button,
-                    ))
-                    .child(
-                        div().flex().flex_row().gap(px(8.0)).child(
-                            koto_button(
-                                ("home-lesson-go", lid as usize),
-                                Some(icons::PLAY),
-                                "Ôn bài này",
-                                ButtonVariant::Secondary,
-                                30.0,
-                                theme,
-                            )
-                            .on_click(cx.listener(
-                                move |this, _, _, cx| {
-                                    this.state.start_flashcard_session(lid);
-                                    this.state.practice_mode = PracticeSubMode::Flashcard;
-                                    this.state.active_tab = AppTab::Practice;
-                                    cx.notify();
-                                },
-                            )),
                         ),
-                    ),
-            );
+                );
+            }
+            for _ in 0..(lesson_cols.saturating_sub(chunk.len())) {
+                lesson_row = lesson_row.child(div().flex_1().min_w(px(0.0)));
+            }
+            lesson_grid = lesson_grid.child(lesson_row);
         }
         root = root.child(
             div()
@@ -529,7 +569,7 @@ pub fn render_home(
                         .text_color(theme.text_primary)
                         .child("Bài học đề xuất"),
                 )
-                .child(lesson_row),
+                .child(lesson_grid),
         );
     }
 

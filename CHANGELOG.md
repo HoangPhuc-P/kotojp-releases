@@ -9,6 +9,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ---
 
+## [2.7.0] - 2026-12-16
+
+### Fixed
+- **GPUI Scrollbars & Responsive Multi-Viewport PC Layout (`kotojp-ui`):**
+  - Enabled always-visible high-contrast scrollbars (`ScrollbarMode::Always` with crisp track/thumb contrast in Light & Dark modes) across `Theme::update`, and fixed `.overflow_y_scrollbar().id(...)` wiring + bounded `.flex_1().min_h(0).overflow_hidden()` containers so each tab and pane scrolls independently without pushing siblings off-screen.
+  - Added vertical scrollbar to **Hỏi nhanh ngữ pháp** (`dict-assistant-scroll`) and **Gợi ý vẽ tay** (`hw-candidates-scroll`), and added padding clearance so scrollbars never overlap text or buttons.
+  - Made every screen & modal responsive (`Home` 1/2/4-col KPI & 1/2/3-col lessons, `Dictionary` fluid split + truncated lesson selector + collapsible confusable comparison cards, `Practice` flexible Flashcard height & 2×2 FSRS buttons + single-column Quiz/Writing on narrow windows, `Courses` dynamic 1..3-col lessons & 3..8-col Kanji tiles, `Stats` 2-col -> 1-col collapse, flexible modals), verified at `1280×800`, `960×680`, and `780×580` in `flow_17` & `flow_18`.
+
+### Changed
+- **Zero Background Tasks / Clean Exit (`apppc-rs`):**
+  - Completely removed System Tray (`tray-icon`, `muda`) and OS-wide global hotkey (`global-hotkey`) along with `Box::leak` and 60ms background polling loops.
+  - Configured `QuitMode::LastWindowClosed` + `cx.on_app_quit(...)` cleanup and converted the Tokio runtime, TTS worker, and UI wakeup signal (`async-channel`) to lazy / event-driven execution (`0%` idle CPU, zero lingering background processes on exit). In-app `Ctrl+K` / `Ctrl+Shift+J` Spotlight shortcuts remain active.
+- **Clean Portable Windows ZIP & Slim 2-Asset Releases (`scripts/package-windows-zip.py`, `.github/workflows/release.yml`, Auto-Updater):**
+  - Packaged Windows desktop releases as **`KotoJP-windows-x64.zip`** extracting into a tidy `KotoJP/` folder (`KotoJP.exe`, `HuongDanSuDung.txt`, `open-lan-sync-firewall.ps1`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt`).
+  - Slimmed public GitHub Release Assets down to **ONLY 2 clear downloads** (`KotoJP-windows-x64.zip` and `KotoJP-android.apk`); kept `KotoJP-android.aab` strictly as a CI Play Store build artifact and published signed `manifest.json` + `.sig` metadata on a dedicated `updater-metadata` branch (`raw.githubusercontent.com/<repo>/updater-metadata/`).
+  - Upgraded both PC (`updater.rs` with pure-Rust `zip`, Zip-Slip/zip-bomb protection, PE + `--self-test` verification, and atomic `.bak` rollback) and Android (`UpdateVerifier.kt` + `GithubAppUpdater.kt`) to verify Ed25519 manifests from `updater-metadata` (with Release asset fallback).
+
+---
+
 ## [2.6.0] - 2026-12-15
 
 ### Added

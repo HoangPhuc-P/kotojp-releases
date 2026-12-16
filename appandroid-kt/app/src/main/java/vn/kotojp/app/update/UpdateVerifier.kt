@@ -13,6 +13,7 @@ object UpdateVerifier {
     private val ALLOWED_HOSTS = setOf(
         "api.github.com",
         "github.com",
+        "raw.githubusercontent.com",
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com"
     )
@@ -25,6 +26,9 @@ object UpdateVerifier {
             if (host !in ALLOWED_HOSTS) return false
             if (host == "github.com") {
                 val expectedPrefix = "/${repo.trim().lowercase()}/releases/download/"
+                if (!url.path.lowercase().startsWith(expectedPrefix)) return false
+            } else if (host == "raw.githubusercontent.com") {
+                val expectedPrefix = "/${repo.trim().lowercase()}/updater-metadata/"
                 if (!url.path.lowercase().startsWith(expectedPrefix)) return false
             }
             true

@@ -170,13 +170,10 @@ impl KotoAppView {
             ),
         ];
 
-        if start_event_poller {
+        if start_event_poller && let Some(sig_rx) = platform.event_signal() {
             let win_handle = window.window_handle();
             cx.spawn(async move |this, cx| {
-                loop {
-                    cx.background_executor()
-                        .timer(Duration::from_millis(60))
-                        .await;
+                while sig_rx.recv().await.is_ok() {
                     let Ok(()) = cx.update_window(win_handle, |_, window, cx| {
                         let _ = this.update(cx, |view, cx| {
                             view.process_platform_events(window, cx);
@@ -446,21 +443,36 @@ impl Render for KotoAppView {
             (icons::SUN, "Chế độ sáng")
         };
 
+        let viewport_w: f32 = window.viewport_size().width.into();
+        let content_w = (viewport_w - 224.0).max(320.0);
+
         let sidebar = div()
             .w(px(224.0))
             .h_full()
+            .min_h(px(0.0))
+            .overflow_hidden()
             .flex_shrink_0()
             .bg(theme.surface)
             .border_r_1()
             .border_color(theme.border_strong)
             .px(px(14.0))
-            .py(px(16.0))
+            .py(px(14.0))
             .flex()
             .flex_col()
             .justify_between()
-            .child(nav_list)
+            .gap(px(10.0))
             .child(
                 div()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .w_full()
+                    .overflow_y_scrollbar()
+                    .id("sidebar-nav-scroll")
+                    .child(nav_list),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
                     .flex()
                     .flex_col()
                     .gap(px(8.0))
@@ -469,7 +481,7 @@ impl Render for KotoAppView {
                         koto_button(
                             "sidebar-spotlight",
                             Some(icons::SEARCH),
-                            "Tra nhanh (Ctrl+Shift+J)",
+                            "Tra nhanh (Ctrl+K)",
                             ButtonVariant::Secondary,
                             36.0,
                             &theme,
@@ -507,19 +519,55 @@ impl Render for KotoAppView {
                     ),
             );
 
-        // 3. Top Header Bar with active tab title + 3 High-Contrast Metric Pills
+        // 3. Top Header Bar with active tab title + High-Contrast Metric Pills (responsive)
+        let mut header_badges = div()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.0))
+            .child(koto_badge(
+                Some(icons::FLAME),
+                format!("{} ngày streak", self.state.stats.streak_days),
+                theme.accent_soft,
+                theme.on_accent_soft,
+                Some(theme.accent),
+            ))
+            .child(koto_badge(
+                None,
+                format!(
+                    "{}/{} đã thuộc",
+                    self.state.stats.mastered_count, self.state.stats.total_vocab
+                ),
+                theme.primary_soft,
+                theme.on_primary_soft,
+                Some(theme.primary),
+            ));
+        if content_w >= 660.0 {
+            header_badges = header_badges.child(koto_badge(
+                None,
+                format!("{} Kanji N3", self.state.stats.total_kanji),
+                theme.surface_var,
+                theme.text_primary,
+                Some(theme.border_strong),
+            ));
+        }
+
         let header = div()
             .w_full()
-            .h(px(58.0))
+            .min_h(px(58.0))
             .flex_shrink_0()
             .bg(theme.surface)
             .border_b_1()
             .border_color(theme.border_strong)
-            .px(px(22.0))
+            .px(px(20.0))
+            .py(px(8.0))
             .flex()
             .flex_row()
+            .flex_wrap()
             .items_center()
             .justify_between()
+            .gap(px(10.0))
             .child(
                 div()
                     .font_family(FONT_UI_FAMILY)
@@ -528,44 +576,18 @@ impl Render for KotoAppView {
                     .text_color(theme.text_primary)
                     .child(self.state.active_tab.label()),
             )
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(8.0))
-                    .child(koto_badge(
-                        Some(icons::FLAME),
-                        format!("{} ngày streak", self.state.stats.streak_days),
-                        theme.accent_soft,
-                        theme.on_accent_soft,
-                        Some(theme.accent),
-                    ))
-                    .child(koto_badge(
-                        None,
-                        format!(
-                            "{}/{} đã thuộc",
-                            self.state.stats.mastered_count, self.state.stats.total_vocab
-                        ),
-                        theme.primary_soft,
-                        theme.on_primary_soft,
-                        Some(theme.primary),
-                    ))
-                    .child(koto_badge(
-                        None,
-                        format!("{} Kanji N3", self.state.stats.total_kanji),
-                        theme.surface_var,
-                        theme.text_primary,
-                        Some(theme.border_strong),
-                    )),
-            );
+            .child(header_badges);
 
-        // 4. Main Active Content Area
+        // 4. Main Active Content Area (strictly bounded flex container so inner scrollbars always engage)
         let active_content: AnyElement = match self.state.active_tab {
             AppTab::Dictionary => div()
                 .flex_1()
                 .min_h(px(0.0))
-                .p(px(20.0))
+                .min_w(px(0.0))
+                .overflow_hidden()
+                .flex()
+                .flex_col()
+                .p(px(18.0))
                 .child(screens::dictionary::render_dictionary(
                     self, &theme, window, cx,
                 ))
@@ -581,12 +603,24 @@ impl Render for KotoAppView {
                     AppTab::Dictionary => unreachable!(),
                 };
                 div()
-                    .id(("main-tab-scroll", tab as usize))
                     .flex_1()
                     .min_h(px(0.0))
-                    .overflow_y_scrollbar()
-                    .p(px(22.0))
-                    .child(inner)
+                    .min_w(px(0.0))
+                    .overflow_hidden()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h(px(0.0))
+                            .w_full()
+                            .overflow_y_scrollbar()
+                            .id(("main-tab-scroll", tab as usize))
+                            .pl(px(20.0))
+                            .pr(px(24.0))
+                            .py(px(18.0))
+                            .child(inner),
+                    )
                     .into_any_element()
             }
         };
@@ -675,6 +709,7 @@ impl Render for KotoAppView {
                 div()
                     .flex_1()
                     .min_h(px(0.0))
+                    .overflow_hidden()
                     .flex()
                     .flex_row()
                     .child(sidebar)
@@ -682,7 +717,8 @@ impl Render for KotoAppView {
                         div()
                             .flex_1()
                             .min_w(px(0.0))
-                            .h_full()
+                            .min_h(px(0.0))
+                            .overflow_hidden()
                             .flex()
                             .flex_col()
                             .child(header)

@@ -1,8 +1,8 @@
 use crate::app::KotoAppView;
 use crate::assets::{FONT_JP_FAMILY, FONT_UI_FAMILY, icons};
 use crate::components::{
-    ButtonVariant, koto_badge, koto_button, koto_card, koto_chip, koto_furigana, koto_pitch_chart,
-    koto_soft_card, svg_icon,
+    ButtonVariant, koto_badge, koto_button, koto_button_truncated, koto_card, koto_chip,
+    koto_furigana, koto_pitch_chart, koto_soft_card, svg_icon,
 };
 use crate::state::DictSubMode;
 use crate::theme::KotoTheme;
@@ -16,14 +16,24 @@ use gpui_component::scroll::ScrollableElement;
 pub fn render_dictionary(
     app: &mut KotoAppView,
     theme: &KotoTheme,
-    _window: &mut Window,
+    window: &mut Window,
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
-    let mut root = div().flex().flex_col().gap(px(12.0)).size_full();
+    let content_w = (f32::from(window.viewport_size().width) - 260.0).max(320.0);
+    let mut root = div()
+        .flex()
+        .flex_col()
+        .gap(px(12.0))
+        .flex_1()
+        .min_h(px(0.0))
+        .min_w(px(0.0))
+        .w_full()
+        .overflow_hidden();
 
     // Top sub-mode pills + Handwriting lookup trigger
     root = root.child(
         div()
+            .flex_shrink_0()
             .flex()
             .flex_row()
             .flex_wrap()
@@ -97,16 +107,18 @@ pub fn render_dictionary(
             let split = div()
                 .flex_1()
                 .min_h(px(0.0))
+                .min_w(px(0.0))
+                .overflow_hidden()
                 .flex()
                 .flex_row()
                 .gap(px(14.0))
                 .w_full()
-                .child(render_vocab_list_pane(app, theme, cx))
+                .child(render_vocab_list_pane(app, theme, content_w, cx))
                 .child(render_vocab_detail_pane(app, theme, cx));
             root = root.child(split);
         }
         DictSubMode::Confusables => {
-            root = root.child(render_confusables(app, theme, cx));
+            root = root.child(render_confusables(app, theme, content_w, cx));
         }
         DictSubMode::Assistant => {
             root = root.child(render_assistant(app, theme, cx));
@@ -119,6 +131,7 @@ pub fn render_dictionary(
 fn render_vocab_list_pane(
     app: &mut KotoAppView,
     theme: &KotoTheme,
+    content_w: f32,
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
     let lesson_label = if app.state.lesson_filter <= 0 {
@@ -132,23 +145,28 @@ fn render_vocab_list_pane(
             .unwrap_or_else(|| format!("Bài {}", app.state.lesson_filter))
     };
 
+    let left_w = (content_w * 0.36).clamp(248.0, 360.0);
     let mut pane = koto_card(theme)
-        .w(px(380.0))
+        .w(px(left_w))
+        .flex_shrink_0()
         .h_full()
+        .min_h(px(0.0))
+        .overflow_hidden()
         .flex()
         .flex_col()
         .gap(px(10.0))
         .child(Input::new(&app.dict_search_input).cleanable(true))
         .child(
             div()
-                .relative()
+                .w_full()
+                .min_w(px(0.0))
                 .flex()
                 .flex_row()
                 .items_center()
                 .justify_between()
                 .gap(px(8.0))
                 .child(
-                    koto_button(
+                    koto_button_truncated(
                         "dict-lesson-toggle",
                         Some(icons::BOOK),
                         lesson_label,
@@ -170,6 +188,7 @@ fn render_vocab_list_pane(
                         app.state.show_romaji,
                         theme,
                     )
+                    .flex_shrink_0()
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.state.toggle_show_romaji();
                         cx.notify();
@@ -180,14 +199,17 @@ fn render_vocab_list_pane(
     // Inline collapsible lesson picker menu (smoothly scrolls inside card)
     if app.state.lesson_picker_open {
         let mut picker_list = div()
-            .id("dict-lesson-picker-list")
+            .w_full()
             .max_h(px(220.0))
             .overflow_y_scrollbar()
+            .id("dict-lesson-picker-list")
             .bg(theme.surface_var)
             .border_1()
             .border_color(theme.border_strong)
             .rounded(px(12.0))
-            .p(px(6.0))
+            .pl(px(6.0))
+            .pr(px(14.0))
+            .py(px(6.0))
             .flex()
             .flex_col()
             .gap(px(4.0));
@@ -262,7 +284,16 @@ fn render_vocab_list_pane(
                     .child(format!("Bài {} · {} ({} từ)", l.lesson, l.title, l.total)),
             );
         }
-        pane = pane.child(picker_list);
+        pane = pane.child(
+            div()
+                .flex_shrink_0()
+                .w_full()
+                .max_h(px(220.0))
+                .overflow_hidden()
+                .flex()
+                .flex_col()
+                .child(picker_list),
+        );
     }
 
     // Status filter chips
@@ -293,14 +324,15 @@ fn render_vocab_list_pane(
     // Scrollable word list
     let selected_id = app.state.selected_vocab.as_ref().map(|v| v.id.clone());
     let mut list_scroll = div()
-        .id("dict-vocab-list-scroll")
         .flex_1()
         .min_h(px(0.0))
+        .w_full()
         .overflow_y_scrollbar()
+        .id("dict-vocab-list-scroll")
         .flex()
         .flex_col()
         .gap(px(6.0))
-        .pr(px(4.0));
+        .pr(px(12.0));
 
     if app.state.vocab_results.is_empty() {
         list_scroll = list_scroll.child(
@@ -320,6 +352,8 @@ fn render_vocab_list_pane(
             let mut item = div()
                 .id(("dict-word-row", idx))
                 .w_full()
+                .min_w(px(0.0))
+                .overflow_hidden()
                 .p(px(10.0))
                 .rounded(px(12.0))
                 .bg(if is_sel {
@@ -403,7 +437,17 @@ fn render_vocab_list_pane(
         }
     }
 
-    pane.child(list_scroll).into_any_element()
+    pane.child(
+        div()
+            .flex_1()
+            .min_h(px(0.0))
+            .w_full()
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .child(list_scroll),
+    )
+    .into_any_element()
 }
 
 fn render_vocab_detail_pane(
@@ -412,10 +456,12 @@ fn render_vocab_detail_pane(
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
     let mut scroll = div()
-        .id("dict-vocab-detail-scroll")
         .flex_1()
-        .h_full()
+        .min_h(px(0.0))
+        .w_full()
         .overflow_y_scrollbar()
+        .id("dict-vocab-detail-scroll")
+        .pr(px(14.0))
         .flex()
         .flex_col()
         .gap(px(12.0));
@@ -800,6 +846,7 @@ fn render_vocab_detail_pane(
                         .child(
                             div()
                                 .flex_1()
+                                .min_w(px(0.0))
                                 .font_family(FONT_UI_FAMILY)
                                 .text_size(px(12.5))
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
@@ -809,6 +856,7 @@ fn render_vocab_detail_pane(
                         .child(
                             div()
                                 .flex_1()
+                                .min_w(px(0.0))
                                 .font_family(FONT_JP_FAMILY)
                                 .text_size(px(14.0))
                                 .font_weight(gpui::FontWeight::BOLD)
@@ -818,6 +866,7 @@ fn render_vocab_detail_pane(
                         .child(
                             div()
                                 .flex_1()
+                                .min_w(px(0.0))
                                 .font_family(FONT_JP_FAMILY)
                                 .text_size(px(13.0))
                                 .text_color(theme.text_secondary)
@@ -826,6 +875,7 @@ fn render_vocab_detail_pane(
                         .child(
                             div()
                                 .flex_1()
+                                .min_w(px(0.0))
                                 .font_family(FONT_UI_FAMILY)
                                 .text_size(px(12.0))
                                 .text_color(theme.text_muted)
@@ -839,7 +889,10 @@ fn render_vocab_detail_pane(
 
     koto_card(theme)
         .flex_1()
+        .min_w(px(0.0))
         .h_full()
+        .min_h(px(0.0))
+        .overflow_hidden()
         .flex()
         .flex_col()
         .child(scroll)
@@ -849,6 +902,7 @@ fn render_vocab_detail_pane(
 fn header_cell(label: &'static str, theme: &KotoTheme) -> impl IntoElement {
     div()
         .flex_1()
+        .min_w(px(0.0))
         .font_family(FONT_UI_FAMILY)
         .text_size(px(12.0))
         .font_weight(gpui::FontWeight::BOLD)
@@ -859,13 +913,16 @@ fn header_cell(label: &'static str, theme: &KotoTheme) -> impl IntoElement {
 fn render_confusables(
     app: &mut KotoAppView,
     theme: &KotoTheme,
+    content_w: f32,
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
     let mut list = div()
-        .id("dict-confusables-scroll")
         .flex_1()
         .min_h(px(0.0))
+        .w_full()
         .overflow_y_scrollbar()
+        .id("dict-confusables-scroll")
+        .pr(px(14.0))
         .flex()
         .flex_col()
         .gap(px(10.0));
@@ -905,11 +962,12 @@ fn render_confusables(
             .child(
                 div()
                     .flex()
-                    .flex_row()
+                    .when_else(content_w >= 760.0, |d| d.flex_row(), |d| d.flex_col())
                     .gap(px(12.0))
                     .child(
                         koto_soft_card(theme.surface_var, theme.primary)
                             .flex_1()
+                            .min_w(px(0.0))
                             .flex()
                             .flex_col()
                             .gap(px(4.0))
@@ -1025,11 +1083,22 @@ fn render_confusables(
     div()
         .flex_1()
         .min_h(px(0.0))
+        .min_w(px(0.0))
+        .overflow_hidden()
         .flex()
         .flex_col()
         .gap(px(10.0))
         .child(Input::new(&app.pair_search_input).cleanable(true))
-        .child(list)
+        .child(
+            div()
+                .flex_1()
+                .min_h(px(0.0))
+                .w_full()
+                .overflow_hidden()
+                .flex()
+                .flex_col()
+                .child(list),
+        )
         .into_any_element()
 }
 
@@ -1156,5 +1225,34 @@ fn render_assistant(
         container = container.child(ans);
     }
 
-    container.into_any_element()
+    div()
+        .flex_1()
+        .min_h(px(0.0))
+        .min_w(px(0.0))
+        .overflow_hidden()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .flex_1()
+                .min_h(px(0.0))
+                .w_full()
+                .overflow_y_scrollbar()
+                .id("dict-assistant-scroll")
+                .pr(px(14.0))
+                .child(container),
+        )
+        .into_any_element()
 }
+
+trait DictLayoutExt: Sized {
+    fn when_else(
+        self,
+        cond: bool,
+        on_true: impl FnOnce(Self) -> Self,
+        on_false: impl FnOnce(Self) -> Self,
+    ) -> Self {
+        if cond { on_true(self) } else { on_false(self) }
+    }
+}
+impl<T> DictLayoutExt for T {}

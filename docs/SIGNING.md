@@ -74,9 +74,9 @@ cd appandroid-kt
 # Local self-signed test cert
 powershell -ExecutionPolicy Bypass -File .\scripts\sign-windows.ps1 -CreateTestCert
 
-# Production .pfx signing
+# Production .pfx signing (applied to KotoJP.exe before packaging KotoJP-windows-x64.zip)
 powershell -ExecutionPolicy Bypass -File .\scripts\sign-windows.ps1 `
-  -TargetExe "dist\KotoJP-windows-x64.exe" `
+  -TargetExe "dist\KotoJP.exe" `
   -PfxPath "C:\secure\kotojp-codesign.pfx" `
   -PfxPassword "<your-password>"
 ```
@@ -114,4 +114,4 @@ Configure these secrets under **Settings -> Secrets and variables -> Actions** i
    git tag vX.Y.Z
    git push origin main --tags
    ```
-4. `.github/workflows/release.yml` automatically validates version sync & secrets, runs tests and `--self-test`, verifies APK signing (`apksigner verify`), signs `manifest.json` & `SHA256SUMS.txt` with Ed25519, and publishes the GitHub Release.
+4. `.github/workflows/release.yml` automatically validates version sync & secrets, runs tests and `--self-test`, verifies APK signing (`apksigner verify`), packages `KotoJP-windows-x64.zip`, publishes Ed25519-signed `manifest.json` & `.sig` to `updater-metadata`, and publishes a clean 2-asset GitHub Release (`KotoJP-windows-x64.zip` + `KotoJP-android.apk`, keeping `.aab` as a workflow artifact).

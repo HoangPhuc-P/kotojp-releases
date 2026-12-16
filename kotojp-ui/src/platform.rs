@@ -48,6 +48,10 @@ pub trait PlatformBridge: Send + Sync {
     fn trigger_install_update(&self, core: Arc<KotoJpCore>);
     fn trigger_lan_sync_peer(&self, core: Arc<KotoJpCore>, peer_addr: String);
     fn poll_events(&self) -> Vec<PlatformEvent>;
+    /// Optional event-driven wakeup signal fired whenever a new `PlatformEvent` is queued.
+    fn event_signal(&self) -> Option<async_channel::Receiver<()>> {
+        None
+    }
 }
 
 /// Headless / default no-op bridge for unit tests and `--self-test`.
@@ -73,7 +77,7 @@ impl PlatformBridge for NoopPlatformBridge {
 
     fn app_version(&self) -> String {
         if self.version.is_empty() {
-            "2.6.0".to_string()
+            "2.7.0".to_string()
         } else {
             self.version.clone()
         }
@@ -142,7 +146,7 @@ pub struct MockPlatformBridge {
 impl MockPlatformBridge {
     pub fn new(state: MockPlatformState) -> Self {
         Self {
-            version: "2.6.0".into(),
+            version: "2.7.0".into(),
             state,
         }
     }

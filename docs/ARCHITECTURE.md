@@ -27,10 +27,10 @@ KotoJP follows a **shared-core, native-shell** architecture: all domain logic, p
 
 - **UI Framework:** Pure Rust **GPUI 0.3** (`gpui = "0.3.0"`, `gpui_platform = "0.3.0"`, `gpui-component = "1.0.0"`) rendered via native Windows Direct3D 11 shaders and DirectWrite text shaping, zero WebView2 dependency.
 - **Fonts & Typography:** Embedded SIL OFL `Be Vietnam Pro` + `Noto Sans JP` loaded via `cx.text_system().add_fonts(...)` so mixed Vietnamese/Japanese text and Furigana align accurately at any DPI.
-- **Icons, Canvas & Accessibility:** Embedded 24x24 SVG icons served via `KotoAssets` (`gpui::AssetSource`), GPU-accelerated `gpui::canvas` + `PathBuilder` for Pitch Accent contours and 60fps KanjiVG stroke playback/drawing, high-contrast Light/Dark themes meeting **WCAG 2.1 AA+/AAA**, and 16 headless `#[gpui::test]` full-flow UX/UI tests.
+- **Icons, Canvas & Accessibility:** Embedded 24x24 SVG icons served via `KotoAssets` (`gpui::AssetSource`), GPU-accelerated `gpui::canvas` + `PathBuilder` for Pitch Accent contours and 60fps KanjiVG stroke playback/drawing, high-contrast Light/Dark themes meeting **WCAG 2.1 AA+/AAA**, `ScrollbarMode::Always`, responsive multi-viewport layouts, and 18 headless `#[gpui::test]` full-flow UX/UI tests.
 - **Desktop Integrations (`apppc-rs/`):**
-  - Portable `kotojp_data/kotojp.db` next to executable (with silent one-time migration from legacy `nihongo_data/nihongo.db`, plus LocalAppData and temp fallbacks).
-  - Global Spotlight shortcut (`Ctrl+Shift+J`), System Tray menu (`tray-icon` + `muda`), and native file dialogs (`rfd`).
+  - Portable `KotoJP-windows-x64.zip` package (`KotoJP/` folder containing `KotoJP.exe`, `HuongDanSuDung.txt`, `open-lan-sync-firewall.ps1`, licenses) storing data in `kotojp_data/kotojp.db` next to the executable (with silent one-time migration from legacy `nihongo_data/nihongo.db`, plus LocalAppData and temp fallbacks).
+  - Clean `QuitMode::LastWindowClosed` lifecycle with zero system tray or idle background polling (`async-channel` event-driven wakeup, lazy Tokio runtime & TTS worker, `cx.on_app_quit` cleanup), plus in-app Spotlight shortcuts (`Ctrl+K` / `Ctrl+Shift+J`) and native file dialogs (`rfd`).
   - Offline Japanese speech synthesis via Windows `System.Speech.Synthesis` (SAPI).
   - Built-in `--self-test` verification flag (`kotojp-desktop.exe --self-test`).
 
@@ -58,9 +58,9 @@ KotoJP follows a **shared-core, native-shell** architecture: all domain logic, p
 
 Both desktop (`apppc-rs/src/updater.rs`) and Android (`appandroid-kt/.../update/`) embed the target GitHub repository (`HoangPhuc-P/kotojp-releases`) and Ed25519 public key at build time.
 
-1. **Manifest Signing (CI):** `scripts/sign-release-manifest.py` creates `manifest.json` + `SHA256SUMS.txt` and signs their raw bytes with `UPDATE_SIGNING_PRIVATE_KEY` (`manifest.json.sig`, `SHA256SUMS.txt.sig`).
-2. **1-Click Check:** User clicks **Kiểm tra cập nhật** in Tab 5; the client queries `api.github.com` (with `If-None-Match` ETag caching), downloads `manifest.json` and `manifest.json.sig` over allowlisted HTTPS GitHub hosts, and verifies the Ed25519 signature before trusting any field.
-3. **Pre-Install Verification & Atomic Apply:**
+- **Manifest Signing (CI):** `scripts/sign-release-manifest.py` creates `manifest.json` + `SHA256SUMS.txt` and signs their raw bytes with `UPDATE_SIGNING_PRIVATE_KEY` (`manifest.json.sig`, `SHA256SUMS.txt.sig`). To keep public GitHub Releases clean with only **`KotoJP-windows-x64.zip`** and **`KotoJP-android.apk`**, CI publishes signed `manifest.json` + `.sig` to the dedicated **`updater-metadata`** branch (`latest/` and `releases/<tag>/`).
+- **1-Click Check:** User clicks **Kiểm tra cập nhật** in Tab 5; the client queries `api.github.com` (with `If-None-Match` ETag caching), downloads `manifest.json` and `manifest.json.sig` from allowlisted HTTPS GitHub hosts (`raw.githubusercontent.com/<repo>/updater-metadata/`, falling back to release assets), and verifies the Ed25519 signature before trusting any field.
+- **Pre-Install Verification & Atomic Apply:**
    - **Common:** Anti-downgrade SemVer/`versionCode` check, free disk space check (`>= 2.5x` asset size), streaming download with exact size + SHA-256 verification.
-   - **Windows PC:** Validates PE header, runs `<new>.exe --self-test`, stops LAN sync cleanly, and swaps via a hidden PowerShell helper with `.bak` automatic rollback and auto-restart.
+   - **Windows PC:** Extracts `KotoJP-windows-x64.zip` safely (Zip-Slip & size-limit checks), validates PE header, runs `KotoJP.exe --self-test`, stops LAN sync cleanly, and swaps `KotoJP.exe` + companion docs via a hidden PowerShell helper with `.bak` automatic rollback (preserving `kotojp_data/`) and auto-restart.
    - **Android:** Validates `PackageArchiveInfo` (`packageName`, `versionCode`, `minSdk`, ABI support, and SHA-256 signing-certificate match against the currently installed app) before launching `ACTION_VIEW` via `FileProvider`.

@@ -46,7 +46,7 @@
 |   GPUI 0.3 + Direct3D11|                       | Kotlin + Compose M3    |
 |   kotojp-ui (Rust)     |                       | Synced 1:1 with PC UI  |
 |   Windows SAPI TTS     |                       | Android TTS + Glance   |
-|   Tray & Ctrl+Shift+J  |                       | WorkManager Reminders  |
+|   In-app Ctrl+K Search |                       | WorkManager Reminders  |
 +-----------+------------+                       +-----------+------------+
             | Direct Rust crate                              | UniFFI + JNA (.so)
             +------------------------+-----------------------+
@@ -68,8 +68,8 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module-level details.
 | Path | Description |
 | :--- | :--- |
 | `kotojp-core/` | Shared Rust library (`db`, `fsrs`, `japanese`, `kanji`, `confusables`, `sync`, `uniffi-bindgen`) and unit/integration tests |
-| `kotojp-ui/` | Pure Rust **GPUI 0.3** (`gpui-component`) UI crate (DirectWrite BeVietnamPro + NotoSansJP fonts, bundled SVG icons, WCAG High-Contrast Light/Dark themes, 5 screens, overlays, 16 `#[gpui::test]` E2E UX/UI flows) |
-| `apppc-rs/` | Native Windows Desktop app (`gpui` + `gpui_platform`, Direct3D 11, Windows SAPI TTS, `tray-icon`, `global-hotkey`, `rfd` dialogs, Ed25519 updater) |
+| `kotojp-ui/` | Pure Rust **GPUI 0.3** (`gpui-component`) UI crate (DirectWrite BeVietnamPro + NotoSansJP fonts, bundled SVG icons, WCAG High-Contrast Light/Dark themes, always-visible scrollbars, responsive 5 screens & overlays, 18 `#[gpui::test]` E2E UX/UI flows) |
+| `apppc-rs/` | Native Windows Desktop app (`gpui` + `gpui_platform`, Direct3D 11, Windows SAPI TTS, `rfd` dialogs, clean `LastWindowClosed` exit with zero background tasks, Ed25519 `.zip` updater) |
 | `appandroid-kt/` | Native Android app (`vn.kotojp.app`, Kotlin, Jetpack Compose, Material 3, Glance Widget, WorkManager, UniFFI `.so` bindings) |
 | `shared-design/` | Unified design tokens (`tokens.json`), master `app-icon.svg`, UI SVG icons, and `generate_icons.py` asset generator |
 | `scripts/` | Dataset extraction/build scripts, Ed25519 manifest signing, version synchronization, and keystore/signing helpers |
