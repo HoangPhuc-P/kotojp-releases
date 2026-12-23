@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "app": "KotoJP",
+  "repo": "HoangPhuc-P/kotojp-releases",
+  "version": "2.8.0",
+  "tag": "v2.8.0",
+  "published_at": "2026-12-23T15:49:23Z",
+  "release_notes": "### Added\n- **206 New N3 Vocabulary Words (`601 → 807` words, `22` lessons):**\n  - Added vocabulary extracted from textbook photos across **Bài 31** (38), **Bài 33** (30), **Bài 34** (21), **Bài 35** (25), **Bài 36** (7, right page), **Bài 37** (3, right page), **Bài 39** (38), and **Bài 40** (44) in both `vocab_data.json` and Android `assets/vocab_data.json`.\n  - Auto-upgrades existing SQLite databases to dataset version `2026-12-23-v2.8.0` on startup (`INSERT OR IGNORE`) while preserving all user FSRS review progress.\n\n### Changed\n- **Streamlined PC Desktop (`kotojp-ui`) & Android (`appandroid-kt`) UI:**\n  - Removed non-core/cluttered features (offline AI assistant, Kanji N3 tab/writing/handwriting, confusable pairs, pitch accent/12-form conjugation bloat, typing mode, LAN Wi-Fi sync, and manual backup/restore).\n  - Retained **100% of the Ed25519 GitHub Auto-Updater** (`HoangPhuc-P/kotojp-releases`) along with core learning flows: Vocab Dictionary, 22 Lessons, Flashcard SRS (shuffle, Furigana/Kanji/Meaning/Hán Việt toggles, VN-JP/JP-VN direction), Quiz, and Stats/Leech Words.\n\n### Fixed\n- **Backward-Compatible Android Auto-Update Manifest (`.github/workflows/release.yml`):**\n  - Restored `manifest.json` and `manifest.json.sig` in GitHub Release Assets alongside the `updater-metadata` branch so older Android builds (`v2.4.0`–`v2.6.0`) no longer fail with *\"thiếu manifest.json hoặc chữ ký số manifest.json.sig\"* when checking for updates.\n\n---",
+  "windows": {
+    "filename": "KotoJP-windows-x64.zip",
+    "size": 18846443,
+    "sha256": "05ff3d65537eb162b5b4bfac5ef2cebe9208fdb81e71c26963e17571dc28de8e",
+    "download_url": "https://github.com/HoangPhuc-P/kotojp-releases/releases/download/v2.8.0/KotoJP-windows-x64.zip",
+    "min_os": "Windows 10 x64"
+  },
+  "android": {
+    "filename": "KotoJP-android.apk",
+    "version_code": 10,
+    "size": 10532996,
+    "sha256": "fb1ae40e3404a394673357ba168b2a30ea9cf7397dd82369286e785925b41239",
+    "download_url": "https://github.com/HoangPhuc-P/kotojp-releases/releases/download/v2.8.0/KotoJP-android.apk",
+    "min_sdk": 26,
+    "supported_abis": [
+      "arm64-v8a",
+      "x86_64"
+    ]
+  }
+}
