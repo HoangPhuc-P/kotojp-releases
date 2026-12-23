@@ -81,9 +81,11 @@ class KotoJpViewModel(app: Application) : AndroidViewModel(app), TextToSpeech.On
                 } catch (_: Exception) {}
             }
             core = KotoJpCore.open(dbFile.absolutePath)
-            if (core.vocabCount() == 0) {
+            val vocabDatasetVersion = "2026-12-23-v2.8.0"
+            if (core.vocabCount() == 0 || core.getSetting("vocab_dataset_version") != vocabDatasetVersion) {
                 val vocabJson = app.assets.open("vocab_data.json").bufferedReader().use { it.readText() }
                 core.importVocabJson(vocabJson)
+                core.setSetting("vocab_dataset_version", vocabDatasetVersion)
             }
             if (core.kanjiCount() == 0) {
                 val kanjiJson = app.assets.open("kanji_n3_soumatome.json").bufferedReader().use { it.readText() }

@@ -10,7 +10,6 @@ use gpui::{
     AnyElement, Context, IntoElement, ParentElement, StatefulInteractiveElement, Styled, Window,
     div, px,
 };
-use gpui_component::input::Input;
 
 pub fn render_stats(
     app: &mut KotoAppView,
@@ -218,189 +217,7 @@ pub fn render_stats(
             ),
     };
 
-    // 2. LAN Wi-Fi Sync & Backup Card
-    let server_lbl = if let Some(addr) = &app.state.sync_server_addr {
-        format!("Đang bật: {}", addr)
-    } else {
-        "Bật kết nối Wi-Fi".to_string()
-    };
-
-    let mut lan_row = div().flex().flex_row().flex_wrap().gap(px(8.0)).child(
-        koto_button(
-            "lan-start-btn",
-            Some(icons::SYNC),
-            server_lbl,
-            ButtonVariant::Primary,
-            34.0,
-            theme,
-        )
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.state.start_lan_server();
-            cx.notify();
-        })),
-    );
-    if let Some(addr) = app.state.sync_server_addr.clone() {
-        lan_row = lan_row
-            .child(
-                koto_button(
-                    "lan-copy-ip",
-                    Some(icons::COPY),
-                    "Copy IP",
-                    ButtonVariant::Secondary,
-                    34.0,
-                    theme,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.copy_to_clipboard(&addr, cx);
-                    this.state.sync_status = format!("Đã sao chép địa chỉ {}", addr);
-                    cx.notify();
-                })),
-            )
-            .child(
-                koto_button(
-                    "lan-stop-btn",
-                    None,
-                    "Tắt kết nối",
-                    ButtonVariant::Ghost,
-                    34.0,
-                    theme,
-                )
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.state.stop_lan_server();
-                    cx.notify();
-                })),
-            );
-    }
-
-    let mut sync_card = koto_card(theme)
-        .flex()
-        .flex_col()
-        .gap(px(10.0))
-        .child(
-            div()
-                .font_family(FONT_UI_FAMILY)
-                .text_size(px(16.0))
-                .font_weight(gpui::FontWeight::BOLD)
-                .text_color(theme.text_primary)
-                .child("Đồng bộ PC ↔ Điện thoại (Wi-Fi)"),
-        )
-        .child(
-            div()
-                .font_family(FONT_UI_FAMILY)
-                .text_size(px(12.5))
-                .text_color(theme.text_secondary)
-                .child("Bước 1: Bật Wi-Fi trên một máy để lấy địa chỉ IP. Bước 2: Nhập địa chỉ đó vào máy còn lại rồi bấm Đồng bộ ngay."),
-        )
-        .child(lan_row)
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(8.0))
-                .child(div().flex_1().min_w(px(0.0)).child(Input::new(&app.peer_addr_input_state).cleanable(true)))
-                .child(
-                    koto_button(
-                        "lan-sync-peer",
-                        Some(icons::SYNC),
-                        if app.state.sync_busy {
-                            "Đang gửi..."
-                        } else {
-                            "Đồng bộ ngay"
-                        },
-                        ButtonVariant::Accent,
-                        36.0,
-                        theme,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if this.state.sync_busy {
-                            return;
-                        }
-                        let peer = this.state.peer_addr_input.trim().to_string();
-                        if !peer.is_empty() {
-                            let _ = this
-                                .state
-                                .core
-                                .set_setting("last_peer_addr".into(), peer.clone());
-                            this.state.sync_busy = true;
-                            this.state.sync_status = "Đang đồng bộ dữ liệu học tập...".into();
-                            this.platform
-                                .trigger_lan_sync_peer(this.state.core.clone(), peer);
-                            cx.notify();
-                        }
-                    })),
-                ),
-        );
-
-    if !app.state.sync_status.is_empty() {
-        sync_card = sync_card.child(
-            div()
-                .font_family(FONT_UI_FAMILY)
-                .text_size(px(13.0))
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(theme.primary)
-                .child(app.state.sync_status.clone()),
-        );
-    }
-
-    sync_card = sync_card
-        .child(div().h(px(1.0)).w_full().bg(theme.border))
-        .child(
-            div()
-                .font_family(FONT_UI_FAMILY)
-                .text_size(px(14.5))
-                .font_weight(gpui::FontWeight::BOLD)
-                .text_color(theme.text_primary)
-                .child("Sao lưu & Khôi phục tiến độ"),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .gap(px(8.0))
-                .child(
-                    koto_button(
-                        "backup-export",
-                        Some(icons::DOWNLOAD),
-                        "Sao lưu tiến độ",
-                        ButtonVariant::Secondary,
-                        34.0,
-                        theme,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.state.export_backup_via(this.platform.as_ref());
-                        cx.notify();
-                    })),
-                )
-                .child(
-                    koto_button(
-                        "backup-import",
-                        Some(icons::UPLOAD),
-                        "Khôi phục dữ liệu",
-                        ButtonVariant::Secondary,
-                        34.0,
-                        theme,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.state.import_backup_via(this.platform.as_ref());
-                        cx.notify();
-                    })),
-                ),
-        );
-
-    if !app.state.backup_status.is_empty() {
-        sync_card = sync_card.child(
-            div()
-                .font_family(FONT_UI_FAMILY)
-                .text_size(px(13.0))
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(theme.good)
-                .child(app.state.backup_status.clone()),
-        );
-    }
-
-    // 3. Right column: Activity Heatmap + Leech Words
+    // 2. Right column: Activity Heatmap + Leech Words
     let mut leech_card = koto_card(theme).flex().flex_col().gap(px(10.0)).child(
         div()
             .flex()
@@ -524,8 +341,7 @@ pub fn render_stats(
         .flex()
         .flex_col()
         .gap(px(14.0))
-        .child(update_card)
-        .child(sync_card);
+        .child(update_card);
 
     if content_w >= 840.0 {
         div()

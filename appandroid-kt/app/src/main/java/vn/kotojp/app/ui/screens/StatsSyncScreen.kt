@@ -35,18 +35,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,7 +54,6 @@ import vn.kotojp.app.UiState
 import vn.kotojp.app.ui.theme.kotoCardBorder
 import vn.kotojp.app.update.ApkInstaller
 import vn.kotojp.app.update.UpdateUiState
-import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
@@ -67,19 +62,9 @@ fun StatsSyncScreen(
     vm: KotoJpViewModel,
     onPracticeLeeches: () -> Unit = {}
 ) {
-    var peerAddr by remember { mutableStateOf(state.savedPeerAddr) }
     var pendingInstallResume by remember { mutableStateOf(false) }
-    var backupMsg by remember { mutableStateOf("") }
     var showInstallPermDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
-    val scope = rememberCoroutineScope()
-
-    LaunchedEffect(state.savedPeerAddr) {
-        if (peerAddr.isBlank() && state.savedPeerAddr.isNotBlank()) {
-            peerAddr = state.savedPeerAddr
-        }
-    }
 
     val startApkDownloadAndInstall: () -> Unit = {
         vm.downloadAndVerifyUpdate { apkFile ->
@@ -94,48 +79,6 @@ fun StatsSyncScreen(
             startApkDownloadAndInstall()
         }
         pendingInstallResume = false
-    }
-
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                try {
-                    val json = vm.exportBackup()
-                    context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) }
-                    backupMsg = "Đã xuất file backup thành công!"
-                } catch (e: Exception) {
-                    backupMsg = "Lỗi xuất backup: ${e.message}"
-                }
-            }
-        }
-    }
-
-    val importBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            try {
-                val txt = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-                if (txt.isNotBlank()) vm.importBackup(txt)
-            } catch (e: Exception) {
-                backupMsg = "Lỗi đọc file: ${e.message}"
-            }
-        }
-    }
-
-    val importLegacyLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            try {
-                val txt = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-                if (txt.isNotBlank()) vm.importLegacyProgress(txt)
-            } catch (e: Exception) {
-                backupMsg = "Lỗi đọc file: ${e.message}"
-            }
-        }
     }
 
     Column(
@@ -175,88 +118,6 @@ fun StatsSyncScreen(
                     Text("Bảng màu Aizome Indigo & Sakura", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = state.darkMode, onCheckedChange = { vm.toggleDarkMode() })
-            }
-        }
-
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = kotoCardBorder(),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Đồng bộ PC ↔ Điện thoại (Wi-Fi)", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text(
-                    "Bước 1: Bật Wi-Fi trên một máy để lấy địa chỉ. Bước 2: Nhập địa chỉ đó vào máy còn lại rồi bấm Đồng bộ ngay.",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { vm.startLanSyncServer() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 44.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(painterResource(R.drawable.ic_ui_sync), contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (state.lanServerAddr != null) "Đang bật Wi-Fi" else "Bật kết nối Wi-Fi",
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { vm.stopLanSyncServer() },
-                        modifier = Modifier.heightIn(min = 44.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) { Text("Tắt", fontSize = 13.sp, maxLines = 1, softWrap = false) }
-                }
-                state.lanServerAddr?.let { addr ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Địa chỉ máy này: $addr",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = {
-                            clipboard.setText(AnnotatedString(addr))
-                            backupMsg = "Đã sao chép địa chỉ $addr"
-                        }) {
-                            Icon(painterResource(R.drawable.ic_ui_copy), contentDescription = "Sao chép IP", modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = peerAddr,
-                    onValueChange = { peerAddr = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("IP:Port của PC (vd: 192.168.1.10:47890)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
-                )
-                Button(
-                    onClick = { vm.syncWithPeer(peerAddr.trim()) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 46.dp),
-                    enabled = peerAddr.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp)
-                ) { Text("Đồng bộ ngay") }
-                if (state.syncStatus.isNotBlank()) {
-                    Text(state.syncStatus, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
-                }
             }
         }
 
@@ -411,54 +272,6 @@ fun StatsSyncScreen(
                             Text("Thử lại")
                         }
                     }
-                }
-            }
-        }
-
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = kotoCardBorder(),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Sao lưu & Khôi phục tiến độ", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { exportLauncher.launch("kotojp_backup.kotojp") },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 44.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(painterResource(R.drawable.ic_ui_download), contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Sao lưu", fontSize = 12.5.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(
-                        onClick = { importBackupLauncher.launch(arrayOf("*/*")) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 44.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(painterResource(R.drawable.ic_ui_upload), contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Khôi phục", fontSize = 12.5.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                OutlinedButton(
-                    onClick = { importLegacyLauncher.launch(arrayOf("application/json", "*/*")) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 44.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Nhập tiến độ cũ (JSON)", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (backupMsg.isNotBlank()) {
-                    Text(backupMsg, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
                 }
             }
         }

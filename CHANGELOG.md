@@ -9,6 +9,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ---
 
+## [2.8.0] - 2026-12-23
+
+### Added
+- **206 New N3 Vocabulary Words (`601 → 807` words, `22` lessons):**
+  - Added vocabulary extracted from textbook photos across **Bài 31** (38), **Bài 33** (30), **Bài 34** (21), **Bài 35** (25), **Bài 36** (7, right page), **Bài 37** (3, right page), **Bài 39** (38), and **Bài 40** (44) in both `vocab_data.json` and Android `assets/vocab_data.json`.
+  - Auto-upgrades existing SQLite databases to dataset version `2026-12-23-v2.8.0` on startup (`INSERT OR IGNORE`) while preserving all user FSRS review progress.
+
+### Changed
+- **Streamlined PC Desktop (`kotojp-ui`) & Android (`appandroid-kt`) UI:**
+  - Removed non-core/cluttered features (offline AI assistant, Kanji N3 tab/writing/handwriting, confusable pairs, pitch accent/12-form conjugation bloat, typing mode, LAN Wi-Fi sync, and manual backup/restore).
+  - Retained **100% of the Ed25519 GitHub Auto-Updater** (`HoangPhuc-P/kotojp-releases`) along with core learning flows: Vocab Dictionary, 22 Lessons, Flashcard SRS (shuffle, Furigana/Kanji/Meaning/Hán Việt toggles, VN-JP/JP-VN direction), Quiz, and Stats/Leech Words.
+
+### Fixed
+- **Backward-Compatible Android Auto-Update Manifest (`.github/workflows/release.yml`):**
+  - Restored `manifest.json` and `manifest.json.sig` in GitHub Release Assets alongside the `updater-metadata` branch so older Android builds (`v2.4.0`–`v2.6.0`) no longer fail with *"thiếu manifest.json hoặc chữ ký số manifest.json.sig"* when checking for updates.
+
+---
+
 ## [2.7.0] - 2026-12-16
 
 ### Fixed

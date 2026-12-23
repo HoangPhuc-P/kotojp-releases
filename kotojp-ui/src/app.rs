@@ -6,17 +6,16 @@ use crate::screens;
 use crate::state::{AppTab, KotoUiState, PracticeSubMode};
 use crate::theme::{KotoTheme, ThemeMode, sync_gpui_component_theme};
 use gpui::{
-    AnyElement, App, AppContext, Bounds, ClipboardItem, Context, Entity, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, KeyBinding, ParentElement, Pixels, Render,
+    AnyElement, App, AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, KeyBinding, ParentElement, Render,
     StatefulInteractiveElement, Styled, Subscription, Window, actions, div, px,
 };
 use gpui_component::TitleBar;
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::scroll::ScrollableElement;
 use kotojp_core::KotoJpCore;
-use kotojp_core::models::{ReviewRating, StrokePoint};
+use kotojp_core::models::ReviewRating;
 use std::sync::Arc;
-use std::time::Duration;
 
 actions!(kotojp, [ToggleSpotlight, CloseOverlay]);
 
@@ -36,19 +35,7 @@ pub struct KotoAppView {
     pub focus_handle: FocusHandle,
 
     pub dict_search_input: Entity<InputState>,
-    pub pair_search_input: Entity<InputState>,
-    pub assist_input: Entity<InputState>,
-    pub typing_input_state: Entity<InputState>,
-    pub kanji_search_input: Entity<InputState>,
-    pub peer_addr_input_state: Entity<InputState>,
     pub spotlight_search_input: Entity<InputState>,
-
-    pub writing_drawing: bool,
-    pub writing_active_stroke: Vec<StrokePoint>,
-    pub writing_canvas_bounds: std::rc::Rc<std::cell::RefCell<Bounds<Pixels>>>,
-    pub hw_drawing: bool,
-    pub hw_active_stroke: Vec<StrokePoint>,
-    pub hw_canvas_bounds: std::rc::Rc<std::cell::RefCell<Bounds<Pixels>>>,
 
     _subscriptions: Vec<Subscription>,
 }
@@ -78,29 +65,6 @@ impl KotoAppView {
             InputState::new(window, cx)
                 .placeholder("Tìm Kanji, Hiragana, Romaji, Hán Việt, Nghĩa...")
         });
-        let pair_search_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("Lọc cặp từ dễ nhầm (vd: あげる, Tự động từ...)...")
-        });
-        let assist_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Nhập câu hỏi tiếng Nhật hoặc ngữ pháp...")
-        });
-        let typing_input_state = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Gõ Romaji (vd: senkyo -> せんきょ)...")
-        });
-        let kanji_search_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("Tìm Kanji, âm Hán Việt, On/Kun hoặc nghĩa tiếng Việt...")
-        });
-        let initial_peer = state.peer_addr_input.clone();
-        let peer_addr_input_state = cx.new(|cx| {
-            let mut st =
-                InputState::new(window, cx).placeholder("Địa chỉ máy kia (vd: 192.168.1.15:47890)");
-            if !initial_peer.is_empty() {
-                st.set_value(initial_peer, window, cx);
-            }
-            st
-        });
         let spotlight_search_input = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("Gõ Kanji, Hiragana, Romaji hoặc nghĩa tiếng Việt...")
@@ -112,42 +76,6 @@ impl KotoAppView {
                     this.state.search_query = input.read(cx).value().to_string();
                     this.state.reload_vocab_search();
                     cx.notify();
-                }
-            }),
-            cx.subscribe_in(&pair_search_input, window, |this, input, ev, _, cx| {
-                if matches!(ev, InputEvent::Change) {
-                    this.state
-                        .set_pair_query(input.read(cx).value().to_string());
-                    cx.notify();
-                }
-            }),
-            cx.subscribe_in(&assist_input, window, |this, input, ev, _, cx| match ev {
-                InputEvent::Change => {
-                    this.state.assist_query = input.read(cx).value().to_string();
-                }
-                InputEvent::PressEnter { .. } => {
-                    let q = input.read(cx).value().to_string();
-                    this.state.run_assistant(&q);
-                    cx.notify();
-                }
-                _ => {}
-            }),
-            cx.subscribe_in(&typing_input_state, window, |this, input, ev, _, cx| {
-                if matches!(ev, InputEvent::Change) {
-                    let txt = input.read(cx).value().to_string();
-                    this.state.update_typing_input(txt, this.platform.as_ref());
-                    cx.notify();
-                }
-            }),
-            cx.subscribe_in(&kanji_search_input, window, |this, input, ev, _, cx| {
-                if matches!(ev, InputEvent::Change) {
-                    this.state.filter_kanji(input.read(cx).value().to_string());
-                    cx.notify();
-                }
-            }),
-            cx.subscribe_in(&peer_addr_input_state, window, |this, input, ev, _, cx| {
-                if matches!(ev, InputEvent::Change) {
-                    this.state.peer_addr_input = input.read(cx).value().to_string();
                 }
             }),
             cx.subscribe_in(
@@ -191,18 +119,7 @@ impl KotoAppView {
             platform,
             focus_handle,
             dict_search_input,
-            pair_search_input,
-            assist_input,
-            typing_input_state,
-            kanji_search_input,
-            peer_addr_input_state,
             spotlight_search_input,
-            writing_drawing: false,
-            writing_active_stroke: Vec::new(),
-            writing_canvas_bounds: std::rc::Rc::new(std::cell::RefCell::new(Bounds::default())),
-            hw_drawing: false,
-            hw_active_stroke: Vec::new(),
-            hw_canvas_bounds: std::rc::Rc::new(std::cell::RefCell::new(Bounds::default())),
             _subscriptions: subscriptions,
         }
     }
@@ -238,12 +155,6 @@ impl KotoAppView {
                 inp.set_value(sq, window, cx);
             }
         });
-        let kq = self.state.kanji_query.clone();
-        self.kanji_search_input.update(cx, |inp, cx| {
-            if inp.value().as_ref() != kq.as_str() {
-                inp.set_value(kq, window, cx);
-            }
-        });
     }
 
     pub fn toggle_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -256,59 +167,11 @@ impl KotoAppView {
         cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
     }
 
-    pub fn start_writing_animation(&mut self, cx: &mut Context<Self>) {
-        self.state.writing_anim_started = Some(std::time::Instant::now());
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            for _ in 0..32 {
-                cx.background_executor()
-                    .timer(Duration::from_millis(30))
-                    .await;
-                let still_running = this
-                    .update(cx, |view, cx| {
-                        let active = view.state.writing_anim_started.is_some();
-                        cx.notify();
-                        active
-                    })
-                    .unwrap_or(false);
-                if !still_running {
-                    break;
-                }
-            }
-        })
-        .detach();
-    }
-
     fn any_input_focused(&self, window: &Window, cx: &App) -> bool {
         self.dict_search_input
             .read(cx)
             .focus_handle(cx)
             .is_focused(window)
-            || self
-                .pair_search_input
-                .read(cx)
-                .focus_handle(cx)
-                .is_focused(window)
-            || self
-                .assist_input
-                .read(cx)
-                .focus_handle(cx)
-                .is_focused(window)
-            || self
-                .typing_input_state
-                .read(cx)
-                .focus_handle(cx)
-                .is_focused(window)
-            || self
-                .kanji_search_input
-                .read(cx)
-                .focus_handle(cx)
-                .is_focused(window)
-            || self
-                .peer_addr_input_state
-                .read(cx)
-                .focus_handle(cx)
-                .is_focused(window)
             || self
                 .spotlight_search_input
                 .read(cx)
@@ -444,7 +307,7 @@ impl Render for KotoAppView {
         };
 
         let viewport_w: f32 = window.viewport_size().width.into();
-        let content_w = (viewport_w - 224.0).max(320.0);
+        let _content_w = (viewport_w - 224.0).max(320.0);
 
         let sidebar = div()
             .w(px(224.0))
@@ -520,7 +383,7 @@ impl Render for KotoAppView {
             );
 
         // 3. Top Header Bar with active tab title + High-Contrast Metric Pills (responsive)
-        let mut header_badges = div()
+        let header_badges = div()
             .flex()
             .flex_row()
             .flex_wrap()
@@ -543,15 +406,6 @@ impl Render for KotoAppView {
                 theme.on_primary_soft,
                 Some(theme.primary),
             ));
-        if content_w >= 660.0 {
-            header_badges = header_badges.child(koto_badge(
-                None,
-                format!("{} Kanji N3", self.state.stats.total_kanji),
-                theme.surface_var,
-                theme.text_primary,
-                Some(theme.border_strong),
-            ));
-        }
 
         let header = div()
             .w_full()

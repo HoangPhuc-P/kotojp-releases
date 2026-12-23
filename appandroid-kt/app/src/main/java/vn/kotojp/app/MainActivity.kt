@@ -67,12 +67,10 @@ class MainActivity : ComponentActivity() {
 
             // Cross-tab navigation parameters
             var practiceInitialMode by remember { mutableIntStateOf(0) }
-            var practiceInitialKanjiChar by remember { mutableStateOf<String?>(null) }
             var practiceNavNonce by remember { mutableIntStateOf(0) }
 
             var dictInitialQuery by remember { mutableStateOf("") }
             var dictInitialLesson by remember { mutableIntStateOf(-1) }
-            var dictOpenHandwriting by remember { mutableStateOf(false) }
             var dictNavNonce by remember { mutableIntStateOf(0) }
 
             val tabTitles = listOf(
@@ -120,17 +118,6 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                         Spacer(Modifier.width(2.dp))
-                                    }
-                                    IconButton(onClick = {
-                                        dictOpenHandwriting = true
-                                        dictNavNonce += 1
-                                        currentTab = 1
-                                    }) {
-                                        Icon(
-                                            painterResource(R.drawable.ic_ui_pen),
-                                            contentDescription = "Vẽ tay tra Kanji",
-                                            modifier = Modifier.size(20.dp)
-                                        )
                                     }
                                     IconButton(onClick = { vm.toggleDarkMode() }) {
                                         Icon(
@@ -196,26 +183,17 @@ class MainActivity : ComponentActivity() {
                                     onStartQuickReview = {
                                         vm.loadDueCards(-1)
                                         practiceInitialMode = 0
-                                        practiceInitialKanjiChar = null
                                         practiceNavNonce += 1
                                         currentTab = 2
                                     },
                                     onOpenQuiz = {
                                         practiceInitialMode = 1
-                                        practiceInitialKanjiChar = null
-                                        practiceNavNonce += 1
-                                        currentTab = 2
-                                    },
-                                    onOpenTyping = {
-                                        practiceInitialMode = 2
-                                        practiceInitialKanjiChar = null
                                         practiceNavNonce += 1
                                         currentTab = 2
                                     },
                                     onOpenSearch = {
                                         dictInitialQuery = ""
                                         dictInitialLesson = -1
-                                        dictOpenHandwriting = false
                                         dictNavNonce += 1
                                         currentTab = 1
                                     }
@@ -225,45 +203,27 @@ class MainActivity : ComponentActivity() {
                                     vm = vm,
                                     initialQuery = dictInitialQuery,
                                     initialLesson = dictInitialLesson,
-                                    openHandwritingOnStart = dictOpenHandwriting,
                                     navNonce = dictNavNonce
                                 )
                                 2 -> PracticeScreen(
                                     state = state,
                                     vm = vm,
                                     initialMode = practiceInitialMode,
-                                    initialKanjiChar = practiceInitialKanjiChar,
                                     navNonce = practiceNavNonce
                                 )
                                 3 -> CoursesScreen(
                                     state = state,
-                                    vm = vm,
                                     onStudyLesson = { lesson ->
                                         vm.loadDueCards(lesson)
                                         practiceInitialMode = 0
-                                        practiceInitialKanjiChar = null
                                         practiceNavNonce += 1
                                         currentTab = 2
                                     },
                                     onOpenLessonVocab = { lesson ->
                                         dictInitialQuery = ""
                                         dictInitialLesson = lesson
-                                        dictOpenHandwriting = false
                                         dictNavNonce += 1
                                         currentTab = 1
-                                    },
-                                    onLookupKanjiVocab = { kanji ->
-                                        dictInitialQuery = kanji
-                                        dictInitialLesson = -1
-                                        dictOpenHandwriting = false
-                                        dictNavNonce += 1
-                                        currentTab = 1
-                                    },
-                                    onPracticeWriteKanji = { kanji ->
-                                        practiceInitialMode = 3
-                                        practiceInitialKanjiChar = kanji
-                                        practiceNavNonce += 1
-                                        currentTab = 2
                                     }
                                 )
                                 4 -> StatsSyncScreen(
@@ -272,7 +232,6 @@ class MainActivity : ComponentActivity() {
                                     onPracticeLeeches = {
                                         vm.loadLeechCards()
                                         practiceInitialMode = 0
-                                        practiceInitialKanjiChar = null
                                         practiceNavNonce += 1
                                         currentTab = 2
                                     }

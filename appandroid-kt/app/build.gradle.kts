@@ -53,8 +53,8 @@ android {
         applicationId = "vn.kotojp.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "2.7.0"
+        versionCode = 10
+        versionName = "2.8.0"
 
         buildConfigField("String", "GITHUB_REPO", "\"$embeddedGithubRepo\"")
         buildConfigField("String", "UPDATE_PUBLIC_KEY", "\"$embeddedUpdatePublicKey\"")

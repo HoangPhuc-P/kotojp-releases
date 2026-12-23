@@ -394,36 +394,6 @@ pub fn render_home(
                                 this.state.active_tab = AppTab::Practice;
                                 cx.notify();
                             })),
-                        )
-                        .child(
-                            koto_button(
-                                "home-quick-typing",
-                                Some(icons::KEYBOARD),
-                                "Gõ tiếng Nhật",
-                                ButtonVariant::Secondary,
-                                34.0,
-                                theme,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.state.practice_mode = PracticeSubMode::Typing;
-                                this.state.active_tab = AppTab::Practice;
-                                cx.notify();
-                            })),
-                        )
-                        .child(
-                            koto_button(
-                                "home-quick-writing",
-                                Some(icons::PEN),
-                                "Tập viết Kanji",
-                                ButtonVariant::Secondary,
-                                34.0,
-                                theme,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.state.practice_mode = PracticeSubMode::Writing;
-                                this.state.active_tab = AppTab::Practice;
-                                cx.notify();
-                            })),
                         ),
                 ),
         )

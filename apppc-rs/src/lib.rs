@@ -8,15 +8,25 @@ use std::sync::Arc;
 
 pub const EMBEDDED_VOCAB: &str = include_str!("../../vocab_data.json");
 pub const EMBEDDED_KANJI: &str = include_str!("../../kotojp-core/data/kanji_n3_soumatome.json");
+pub const VOCAB_DATASET_VERSION: &str = "2026-12-23-v2.8.0";
 
 pub fn init_core(data_dir: &Path) -> Result<Arc<KotoJpCore>, String> {
     let db_path = data_dir.join("kotojp.db");
     let core = KotoJpCore::open(db_path.to_string_lossy().to_string())
         .map_err(|e| format!("open db {:?}: {}", db_path, e))?;
 
-    if core.vocab_count().unwrap_or(0) == 0 {
+    let cur_vocab_ver = core
+        .get_setting("vocab_dataset_version".into())
+        .ok()
+        .flatten();
+    if core.vocab_count().unwrap_or(0) == 0 || cur_vocab_ver.as_deref() != Some(VOCAB_DATASET_VERSION)
+    {
         core.import_vocab_json(EMBEDDED_VOCAB.to_string())
             .map_err(|e| format!("import vocab: {}", e))?;
+        let _ = core.set_setting(
+            "vocab_dataset_version".into(),
+            VOCAB_DATASET_VERSION.into(),
+        );
     }
     if core.kanji_count().unwrap_or(0) == 0 {
         core.import_kanji_json(EMBEDDED_KANJI.to_string())
@@ -36,8 +46,8 @@ pub fn run_self_test() -> Result<String, String> {
     let core = init_core(&test_dir)?;
     let vocab_n = core.vocab_count().map_err(|e| e.to_string())?;
     let kanji_n = core.kanji_count().map_err(|e| e.to_string())?;
-    if vocab_n < 601 {
-        return Err(format!("Expected 601 vocab, got {}", vocab_n));
+    if vocab_n < 807 {
+        return Err(format!("Expected 807 vocab, got {}", vocab_n));
     }
     if kanji_n < 741 {
         return Err(format!("Expected 741 kanji, got {}", kanji_n));
@@ -105,7 +115,7 @@ pub fn run_self_test() -> Result<String, String> {
         .map_err(|e| e.to_string())?;
     let backup = core.export_backup_json().map_err(|e| e.to_string())?;
     let restore = core.import_backup_json(backup).map_err(|e| e.to_string())?;
-    if pairs.len() < 20 || quiz.len() != 5 || restore.cards_merged < 601 {
+    if pairs.len() < 20 || quiz.len() != 5 || restore.cards_merged < 807 {
         return Err("Pairs/Quiz/Backup check failed".into());
     }
     lines.push(format!(

@@ -79,10 +79,9 @@ fun PracticeScreen(
     state: UiState,
     vm: KotoJpViewModel,
     initialMode: Int = 0,
-    initialKanjiChar: String? = null,
     navNonce: Int = 0
 ) {
-    var mode by remember(initialMode, navNonce) { mutableIntStateOf(initialMode) } // 0=SRS, 1=Quiz, 2=Typing, 3=Writing
+    var mode by remember(initialMode, navNonce) { mutableIntStateOf(if (initialMode == 1) 1 else 0) } // 0=SRS, 1=Quiz
 
     Column(
         modifier = Modifier
@@ -90,7 +89,7 @@ fun PracticeScreen(
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        val modeLabels = listOf("Thẻ nhớ", "Trắc nghiệm", "Gõ chữ", "Tập viết")
+        val modeLabels = listOf("Thẻ nhớ", "Trắc nghiệm")
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             modeLabels.forEachIndexed { idx, label ->
                 SegmentedButton(
@@ -111,10 +110,8 @@ fun PracticeScreen(
         }
 
         when (mode) {
-            0 -> FlashcardSubScreen(state, vm, navNonce)
             1 -> QuizSubScreen(state, vm)
-            2 -> TypingSubScreen(state, vm)
-            else -> WritingSubScreen(state, vm, initialKanjiChar, navNonce)
+            else -> FlashcardSubScreen(state, vm, navNonce)
         }
     }
 }
@@ -580,240 +577,3 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
     }
 }
 
-@Composable
-private fun TypingSubScreen(state: UiState, vm: KotoJpViewModel) {
-    val list = state.dueCards.ifEmpty { state.vocabResults }
-    var idx by remember { mutableIntStateOf(0) }
-    var input by remember { mutableStateOf("") }
-    var showHint by remember { mutableStateOf(false) }
-
-    if (list.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Chưa có từ vựng để luyện gõ", fontWeight = FontWeight.Bold)
-                Button(onClick = { vm.searchVocab("", -1, 0) }) { Text("Tải bộ từ vựng") }
-            }
-        }
-        return
-    }
-
-    val safeIdx = idx.coerceIn(0, list.lastIndex)
-    val v = list[safeIdx]
-    val kana = vm.toKana(input)
-    val expected = v.hiragana.split("/").firstOrNull()?.trim() ?: ""
-    val matched = kana == expected && expected.isNotEmpty()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = kotoCardBorder(),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Từ ${safeIdx + 1}/${list.size} · Bài ${v.lesson}",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedButton(
-                        onClick = { vm.speak(v.hiragana.ifBlank { v.kanji }) },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Icon(painterResource(R.drawable.ic_ui_speaker), contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Nghe", fontSize = 12.sp, maxLines = 1, softWrap = false)
-                    }
-                }
-                Text(
-                    v.kanji,
-                    fontSize = if (v.kanji.length <= 6) 36.sp else 26.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(v.meaning, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                if (showHint) {
-                    Text("Gợi ý: $expected (${v.romaji})", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
-                }
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Gõ Romaji -> Kana") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
-                )
-                val matchCol = vn.kotojp.app.ui.theme.LocalKotoColors.current.goodColor
-                Text(
-                    text = if (matched) "Chính xác! IME: $kana ✓" else "IME: $kana",
-                    fontSize = 18.sp,
-                    fontWeight = if (matched) FontWeight.Bold else FontWeight.Medium,
-                    color = if (matched) matchCol else MaterialTheme.colorScheme.primary
-                )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { showHint = !showHint },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 44.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) { Text(if (showHint) "Ẩn gợi ý" else "Gợi ý", maxLines = 1, softWrap = false) }
-                    Button(
-                        onClick = {
-                            idx = (safeIdx + 1) % list.size
-                            input = ""
-                            showHint = false
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 44.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) { Text("Từ tiếp", maxLines = 1, softWrap = false) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WritingSubScreen(
-    state: UiState,
-    vm: KotoJpViewModel,
-    initialKanjiChar: String?,
-    navNonce: Int
-) {
-    val kanjis = state.kanjiList
-    if (kanjis.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Chưa có chữ Kanji nào đang chọn", fontWeight = FontWeight.Bold)
-                Button(onClick = { vm.filterKanji("") }) { Text("Tải lại Kanji N3") }
-            }
-        }
-        return
-    }
-
-    var idx by remember(navNonce, initialKanjiChar) {
-        val startIdx = if (!initialKanjiChar.isNullOrBlank()) {
-            kanjis.indexOfFirst { it.kanji == initialKanjiChar }.coerceAtLeast(0)
-        } else 0
-        mutableIntStateOf(startIdx)
-    }
-    var showGuide by remember { mutableStateOf(true) }
-    var checkResult by remember { mutableStateOf("") }
-    val strokes = remember { mutableStateListOf<List<StrokePoint>>() }
-    val scope = rememberCoroutineScope()
-    val safeIdx = idx.coerceIn(0, kanjis.lastIndex)
-    val k = kanjis[safeIdx]
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(
-            "${k.kanji} · ${k.hanviet} (${k.strokeCount} nét)",
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            "${k.onyomi} | ${k.kunyomi}",
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        KanjiDrawCanvas(
-            strokes = strokes,
-            onAddStroke = {
-                strokes.add(it)
-                checkResult = ""
-            },
-            guideChar = if (showGuide) k.kanji else null
-        )
-        if (checkResult.isNotBlank()) {
-            Text(
-                checkResult,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.Center
-            )
-        }
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = showGuide,
-                onClick = { showGuide = !showGuide },
-                label = { Text("Mẫu mờ", maxLines = 1, softWrap = false) }
-            )
-            OutlinedButton(onClick = {
-                if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex)
-                checkResult = ""
-            }) { Text("Hoàn tác", maxLines = 1, softWrap = false) }
-            OutlinedButton(onClick = {
-                strokes.clear()
-                checkResult = ""
-            }) { Text("Xóa", maxLines = 1, softWrap = false) }
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = {
-                    strokes.clear()
-                    checkResult = ""
-                    idx = if (safeIdx > 0) safeIdx - 1 else kanjis.lastIndex
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp),
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
-            ) { Text("Trước", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-            OutlinedButton(
-                onClick = {
-                    if (strokes.isNotEmpty()) {
-                        scope.launch {
-                            val cands: List<HandwritingCandidate> = vm.recognizeHandwriting(strokes.toList())
-                            val top = cands.take(5).map { it.kanji }
-                            checkResult = if (k.kanji in top) {
-                                "Chuẩn nét! Nhận diện: ${top.joinToString(" ")}"
-                            } else if (top.isNotEmpty()) {
-                                "Gần giống: ${top.joinToString(" ")}"
-                            } else {
-                                "Chưa nhận diện được, hãy viết thêm nét."
-                            }
-                        }
-                    }
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp),
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
-            ) { Text("Kiểm tra", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-            Button(
-                onClick = {
-                    strokes.clear()
-                    checkResult = ""
-                    idx = (safeIdx + 1) % kanjis.size
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp),
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
-            ) { Text("Tiếp", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-        }
-    }
-}

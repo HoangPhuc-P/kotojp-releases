@@ -310,3 +310,5 @@ jobs:
           files: |
             release-dist/KotoJP-windows-x64.zip
             release-dist/KotoJP-android.apk
+            release-meta/manifest.json
+            release-meta/manifest.json.sig

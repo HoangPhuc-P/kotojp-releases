@@ -2,9 +2,8 @@ use crate::app::KotoAppView;
 use crate::assets::{FONT_JP_FAMILY, FONT_UI_FAMILY, icons};
 use crate::components::{
     ButtonVariant, koto_badge, koto_button, koto_button_truncated, koto_card, koto_chip,
-    koto_furigana, koto_pitch_chart, koto_soft_card, svg_icon,
+    koto_furigana, koto_soft_card, svg_icon,
 };
-use crate::state::DictSubMode;
 use crate::theme::KotoTheme;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
@@ -20,7 +19,7 @@ pub fn render_dictionary(
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
     let content_w = (f32::from(window.viewport_size().width) - 260.0).max(320.0);
-    let mut root = div()
+    div()
         .flex()
         .flex_col()
         .gap(px(12.0))
@@ -28,83 +27,9 @@ pub fn render_dictionary(
         .min_h(px(0.0))
         .min_w(px(0.0))
         .w_full()
-        .overflow_hidden();
-
-    // Top sub-mode pills + Handwriting lookup trigger
-    root = root.child(
-        div()
-            .flex_shrink_0()
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .justify_between()
-            .gap(px(10.0))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_wrap()
-                    .gap(px(8.0))
-                    .child(
-                        koto_chip(
-                            "dict-sub-vocab",
-                            Some(icons::SEARCH),
-                            "Từ điển",
-                            app.state.dict_mode == DictSubMode::Vocab,
-                            theme,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.state.dict_mode = DictSubMode::Vocab;
-                            cx.notify();
-                        })),
-                    )
-                    .child(
-                        koto_chip(
-                            "dict-sub-pairs",
-                            Some(icons::COMPARE),
-                            format!("Cặp từ dễ nhầm ({} bộ)", app.state.pairs.len()),
-                            app.state.dict_mode == DictSubMode::Confusables,
-                            theme,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.state.dict_mode = DictSubMode::Confusables;
-                            cx.notify();
-                        })),
-                    )
-                    .child(
-                        koto_chip(
-                            "dict-sub-assist",
-                            Some(icons::SPARKLES),
-                            "Hỏi nhanh ngữ pháp",
-                            app.state.dict_mode == DictSubMode::Assistant,
-                            theme,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.state.dict_mode = DictSubMode::Assistant;
-                            cx.notify();
-                        })),
-                    ),
-            )
-            .child(
-                koto_button(
-                    "dict-open-hw",
-                    Some(icons::PEN),
-                    "Vẽ tay Kanji",
-                    ButtonVariant::Secondary,
-                    34.0,
-                    theme,
-                )
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.state.hw_open = true;
-                    cx.notify();
-                })),
-            ),
-    );
-
-    match app.state.dict_mode {
-        DictSubMode::Vocab => {
-            let split = div()
+        .overflow_hidden()
+        .child(
+            div()
                 .flex_1()
                 .min_h(px(0.0))
                 .min_w(px(0.0))
@@ -114,18 +39,9 @@ pub fn render_dictionary(
                 .gap(px(14.0))
                 .w_full()
                 .child(render_vocab_list_pane(app, theme, content_w, cx))
-                .child(render_vocab_detail_pane(app, theme, cx));
-            root = root.child(split);
-        }
-        DictSubMode::Confusables => {
-            root = root.child(render_confusables(app, theme, content_w, cx));
-        }
-        DictSubMode::Assistant => {
-            root = root.child(render_assistant(app, theme, cx));
-        }
-    }
-
-    root.into_any_element()
+                .child(render_vocab_detail_pane(app, theme, cx)),
+        )
+        .into_any_element()
 }
 
 fn render_vocab_list_pane(
@@ -478,7 +394,7 @@ fn render_vocab_detail_pane(
                     .font_family(FONT_UI_FAMILY)
                     .text_size(px(14.0))
                     .text_color(theme.text_muted)
-                    .child("Chọn một từ vựng bên trái để xem cách đọc, trọng âm và ví dụ."),
+                    .child("Chọn một từ vựng bên trái để xem cách đọc và ví dụ."),
             )
             .into_any_element();
     };
@@ -509,21 +425,9 @@ fn render_vocab_detail_pane(
     }
     scroll = scroll.child(badges);
 
-    // Furigana + clickable Kanji
+    // Furigana display
     if let Some(cache) = app.state.detail_cache.clone() {
-        let view_weak = cx.weak_entity();
-        scroll = scroll.child(koto_furigana(
-            &cache.rubies,
-            42.0,
-            14.0,
-            theme,
-            move |kanji, _, cx| {
-                let _ = view_weak.update(cx, |this, cx| {
-                    this.state.jump_to_kanji_writing(&kanji);
-                    cx.notify();
-                });
-            },
-        ));
+        scroll = scroll.child(koto_furigana(&cache.rubies, 42.0, 14.0, theme, |_, _, _| {}));
     }
 
     let sub_line = if app.state.show_romaji && !v.romaji.is_empty() {
@@ -641,64 +545,6 @@ fn render_vocab_detail_pane(
             .child(v.meaning.clone()),
     );
 
-    // Pitch Accent card + Help toggle
-    if let Some(cache) = &app.state.detail_cache
-        && !cache.pitch.is_empty()
-    {
-        let mut pitch_box = koto_soft_card(theme.surface_var, theme.border_strong)
-            .flex()
-            .flex_col()
-            .gap(px(6.0))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(12.0))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(12.0))
-                            .child(
-                                div()
-                                    .font_family(FONT_UI_FAMILY)
-                                    .text_size(px(13.0))
-                                    .font_weight(gpui::FontWeight::BOLD)
-                                    .text_color(theme.text_secondary)
-                                    .child("Trọng âm:"),
-                            )
-                            .child(koto_pitch_chart(&cache.pitch, theme)),
-                    )
-                    .child(
-                        koto_button(
-                            "dict-pitch-help",
-                            Some(icons::HELP),
-                            "",
-                            ButtonVariant::Ghost,
-                            28.0,
-                            theme,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.state.show_pitch_help = !this.state.show_pitch_help;
-                            cx.notify();
-                        })),
-                    ),
-            );
-        if app.state.show_pitch_help {
-            pitch_box = pitch_box.child(
-                    div()
-                        .font_family(FONT_UI_FAMILY)
-                        .text_size(px(12.5))
-                        .text_color(theme.text_secondary)
-                        .child("Mẹo đọc tự nhiên: Chấm cao = lên giọng, chấm thấp = hạ giọng. Chấm màu nổi là vị trí xuống giọng."),
-                );
-        }
-        scroll = scroll.child(pitch_box);
-    }
-
     // Example sentence
     if !v.example_jp.is_empty() {
         let ex_jp = v.example_jp.clone();
@@ -777,116 +623,6 @@ fn render_vocab_detail_pane(
         );
     }
 
-    // Conjugation table toggle
-    if let Some(cache) = &app.state.detail_cache
-        && !cache.conjugations.is_empty()
-    {
-        let lbl = if app.state.show_conjugation_table {
-            format!(
-                "Thu gọn bảng chia {} thể ngữ pháp",
-                cache.conjugations.len()
-            )
-        } else {
-            format!("Xem bảng chia {} thể ngữ pháp", cache.conjugations.len())
-        };
-        scroll = scroll.child(
-            div().flex().flex_row().child(
-                koto_button(
-                    "dict-toggle-conj",
-                    Some(icons::BOOK),
-                    lbl,
-                    ButtonVariant::Secondary,
-                    34.0,
-                    theme,
-                )
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.state.show_conjugation_table = !this.state.show_conjugation_table;
-                    cx.notify();
-                })),
-            ),
-        );
-
-        if app.state.show_conjugation_table {
-            let mut table = div()
-                .rounded(px(12.0))
-                .border_1()
-                .border_color(theme.border_strong)
-                .overflow_hidden()
-                .flex()
-                .flex_col();
-            table = table.child(
-                div()
-                    .bg(theme.surface_var)
-                    .px(px(12.0))
-                    .py(px(8.0))
-                    .flex()
-                    .flex_row()
-                    .gap(px(10.0))
-                    .child(header_cell("Thể", theme))
-                    .child(header_cell("Tiếng Nhật", theme))
-                    .child(header_cell("Cách đọc", theme))
-                    .child(header_cell("Ghi chú", theme)),
-            );
-            for (ci, c) in cache.conjugations.iter().enumerate() {
-                let row_bg = if ci % 2 == 0 {
-                    theme.surface
-                } else {
-                    theme.surface_var
-                };
-                table = table.child(
-                    div()
-                        .bg(row_bg)
-                        .px(px(12.0))
-                        .py(px(7.0))
-                        .border_t_1()
-                        .border_color(theme.border)
-                        .flex()
-                        .flex_row()
-                        .gap(px(10.0))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.0))
-                                .font_family(FONT_UI_FAMILY)
-                                .text_size(px(12.5))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(theme.text_primary)
-                                .child(format!("{} ({})", c.name, c.label_jp)),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.0))
-                                .font_family(FONT_JP_FAMILY)
-                                .text_size(px(14.0))
-                                .font_weight(gpui::FontWeight::BOLD)
-                                .text_color(theme.primary)
-                                .child(c.form.clone()),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.0))
-                                .font_family(FONT_JP_FAMILY)
-                                .text_size(px(13.0))
-                                .text_color(theme.text_secondary)
-                                .child(c.reading.clone()),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.0))
-                                .font_family(FONT_UI_FAMILY)
-                                .text_size(px(12.0))
-                                .text_color(theme.text_muted)
-                                .child(c.note.clone()),
-                        ),
-                );
-            }
-            scroll = scroll.child(table);
-        }
-    }
-
     koto_card(theme)
         .flex_1()
         .min_w(px(0.0))
@@ -899,360 +635,3 @@ fn render_vocab_detail_pane(
         .into_any_element()
 }
 
-fn header_cell(label: &'static str, theme: &KotoTheme) -> impl IntoElement {
-    div()
-        .flex_1()
-        .min_w(px(0.0))
-        .font_family(FONT_UI_FAMILY)
-        .text_size(px(12.0))
-        .font_weight(gpui::FontWeight::BOLD)
-        .text_color(theme.text_primary)
-        .child(label)
-}
-
-fn render_confusables(
-    app: &mut KotoAppView,
-    theme: &KotoTheme,
-    content_w: f32,
-    cx: &mut Context<KotoAppView>,
-) -> AnyElement {
-    let mut list = div()
-        .flex_1()
-        .min_h(px(0.0))
-        .w_full()
-        .overflow_y_scrollbar()
-        .id("dict-confusables-scroll")
-        .pr(px(14.0))
-        .flex()
-        .flex_col()
-        .gap(px(10.0));
-
-    for (idx, p) in app.state.pairs.iter().enumerate() {
-        let a_kanji = p.word_a_kanji.clone();
-        let a_reading = p.word_a_reading.clone();
-        let b_kanji = p.word_b_kanji.clone();
-        let b_reading = p.word_b_reading.clone();
-        let tip = p.tip.clone();
-        let card = koto_card(theme)
-            .flex()
-            .flex_col()
-            .gap(px(8.0))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .font_family(FONT_UI_FAMILY)
-                            .text_size(px(15.5))
-                            .font_weight(gpui::FontWeight::BOLD)
-                            .text_color(theme.text_primary)
-                            .child(p.title.clone()),
-                    )
-                    .child(koto_badge(
-                        None,
-                        format!("{} · #{}", p.category, idx + 1),
-                        theme.primary_soft,
-                        theme.on_primary_soft,
-                        Some(theme.primary),
-                    )),
-            )
-            .child(
-                div()
-                    .flex()
-                    .when_else(content_w >= 760.0, |d| d.flex_row(), |d| d.flex_col())
-                    .gap(px(12.0))
-                    .child(
-                        koto_soft_card(theme.surface_var, theme.primary)
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .flex()
-                            .flex_col()
-                            .gap(px(4.0))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(
-                                        div()
-                                            .font_family(FONT_JP_FAMILY)
-                                            .text_size(px(20.0))
-                                            .font_weight(gpui::FontWeight::BOLD)
-                                            .text_color(theme.primary)
-                                            .child(format!("{} ({})", a_kanji, a_reading)),
-                                    )
-                                    .child(
-                                        koto_button(
-                                            ("pair-speak-a", idx),
-                                            Some(icons::SPEAKER),
-                                            "Nghe",
-                                            ButtonVariant::Secondary,
-                                            28.0,
-                                            theme,
-                                        )
-                                        .on_click(
-                                            cx.listener(move |this, _, _, _| {
-                                                this.platform.speak_japanese(&a_reading, 1.0);
-                                            }),
-                                        ),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .font_family(FONT_UI_FAMILY)
-                                    .text_size(px(13.5))
-                                    .text_color(theme.text_primary)
-                                    .child(p.word_a_summary.clone()),
-                            ),
-                    )
-                    .child(
-                        koto_soft_card(theme.surface_var, theme.accent)
-                            .flex_1()
-                            .flex()
-                            .flex_col()
-                            .gap(px(4.0))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(
-                                        div()
-                                            .font_family(FONT_JP_FAMILY)
-                                            .text_size(px(20.0))
-                                            .font_weight(gpui::FontWeight::BOLD)
-                                            .text_color(theme.accent)
-                                            .child(format!("{} ({})", b_kanji, b_reading)),
-                                    )
-                                    .child(
-                                        koto_button(
-                                            ("pair-speak-b", idx),
-                                            Some(icons::SPEAKER),
-                                            "Nghe",
-                                            ButtonVariant::Secondary,
-                                            28.0,
-                                            theme,
-                                        )
-                                        .on_click(
-                                            cx.listener(move |this, _, _, _| {
-                                                this.platform.speak_japanese(&b_reading, 1.0);
-                                            }),
-                                        ),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .font_family(FONT_UI_FAMILY)
-                                    .text_size(px(13.5))
-                                    .text_color(theme.text_primary)
-                                    .child(p.word_b_summary.clone()),
-                            ),
-                    ),
-            )
-            .child(
-                if !p.word_a_example.is_empty() || !p.word_b_example.is_empty() {
-                    div()
-                        .font_family(FONT_JP_FAMILY)
-                        .text_size(px(13.0))
-                        .text_color(theme.text_secondary)
-                        .child(format!("{}  |  {}", p.word_a_example, p.word_b_example))
-                } else {
-                    div()
-                },
-            )
-            .child(if !tip.is_empty() {
-                koto_soft_card(theme.primary_soft, theme.primary).child(
-                    div()
-                        .font_family(FONT_UI_FAMILY)
-                        .text_size(px(13.0))
-                        .font_weight(gpui::FontWeight::MEDIUM)
-                        .text_color(theme.on_primary_soft)
-                        .child(format!("Mẹo nhớ: {}", tip)),
-                )
-            } else {
-                div()
-            });
-        list = list.child(card);
-    }
-
-    div()
-        .flex_1()
-        .min_h(px(0.0))
-        .min_w(px(0.0))
-        .overflow_hidden()
-        .flex()
-        .flex_col()
-        .gap(px(10.0))
-        .child(Input::new(&app.pair_search_input).cleanable(true))
-        .child(
-            div()
-                .flex_1()
-                .min_h(px(0.0))
-                .w_full()
-                .overflow_hidden()
-                .flex()
-                .flex_col()
-                .child(list),
-        )
-        .into_any_element()
-}
-
-fn render_assistant(
-    app: &mut KotoAppView,
-    theme: &KotoTheme,
-    cx: &mut Context<KotoAppView>,
-) -> AnyElement {
-    let presets = [
-        ("phân biệt あげる và くれる", "Cho & nhận (あげる/くれる)"),
-        ("khi nào dùng に và で", "Trợ từ に vs で"),
-        ("chia thể て động từ", "Cách chia thể て"),
-        (
-            "giải thích tự động từ tha động từ",
-            "Tự động từ & Tha động từ",
-        ),
-    ];
-
-    let mut presets_row = div().flex().flex_row().flex_wrap().gap(px(8.0));
-    for (idx, (q, lbl)) in presets.iter().enumerate() {
-        let q_str = (*q).to_string();
-        presets_row = presets_row.child(
-            koto_chip(
-                ("assist-preset", idx),
-                Some(icons::SPARKLES),
-                *lbl,
-                false,
-                theme,
-            )
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.state.run_assistant(&q_str);
-                this.assist_input.update(cx, |inp, cx| {
-                    inp.set_value(q_str.clone(), window, cx);
-                });
-                cx.notify();
-            })),
-        );
-    }
-
-    let mut container = koto_card(theme)
-        .flex()
-        .flex_col()
-        .gap(px(12.0))
-        .child(
-            div()
-                .font_family(FONT_UI_FAMILY)
-                .text_size(px(16.0))
-                .font_weight(gpui::FontWeight::BOLD)
-                .text_color(theme.text_primary)
-                .child("Hỏi nhanh ngữ pháp & từ vựng Offline"),
-        )
-        .child(presets_row)
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(10.0))
-                .child(
-                    div()
-                        .flex_1()
-                        .child(Input::new(&app.assist_input).cleanable(true)),
-                )
-                .child(
-                    koto_button(
-                        "assist-ask-btn",
-                        Some(icons::SEARCH),
-                        "Tra lời ngay",
-                        ButtonVariant::Primary,
-                        36.0,
-                        theme,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let q = this.state.assist_query.clone();
-                        this.state.run_assistant(&q);
-                        cx.notify();
-                    })),
-                ),
-        );
-
-    if let Some(reply) = &app.state.assist_reply {
-        let mut ans = koto_soft_card(theme.surface_var, theme.primary)
-            .flex()
-            .flex_col()
-            .gap(px(8.0))
-            .child(
-                div()
-                    .font_family(FONT_UI_FAMILY)
-                    .text_size(px(16.0))
-                    .font_weight(gpui::FontWeight::BOLD)
-                    .text_color(theme.primary)
-                    .child("Giải đáp nhanh"),
-            )
-            .child(
-                div()
-                    .font_family(FONT_UI_FAMILY)
-                    .text_size(px(14.0))
-                    .text_color(theme.text_primary)
-                    .child(reply.answer.clone()),
-            );
-        if !reply.matched_vocab_ids.is_empty() {
-            let mut rel = div().flex().flex_row().flex_wrap().gap(px(6.0));
-            for (vi, vid) in reply.matched_vocab_ids.iter().take(6).enumerate() {
-                if let Ok(Some(mv)) = app.state.core.get_vocab_by_id(vid.clone()) {
-                    let mvc = mv.clone();
-                    rel = rel.child(
-                        koto_chip(
-                            ("assist-rel", vi),
-                            None,
-                            format!("{} ({})", mv.kanji, mv.hiragana),
-                            false,
-                            theme,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.state.select_vocab(mvc.clone());
-                            this.state.dict_mode = DictSubMode::Vocab;
-                            cx.notify();
-                        })),
-                    );
-                }
-            }
-            ans = ans.child(rel);
-        }
-        container = container.child(ans);
-    }
-
-    div()
-        .flex_1()
-        .min_h(px(0.0))
-        .min_w(px(0.0))
-        .overflow_hidden()
-        .flex()
-        .flex_col()
-        .child(
-            div()
-                .flex_1()
-                .min_h(px(0.0))
-                .w_full()
-                .overflow_y_scrollbar()
-                .id("dict-assistant-scroll")
-                .pr(px(14.0))
-                .child(container),
-        )
-        .into_any_element()
-}
-
-trait DictLayoutExt: Sized {
-    fn when_else(
-        self,
-        cond: bool,
-        on_true: impl FnOnce(Self) -> Self,
-        on_false: impl FnOnce(Self) -> Self,
-    ) -> Self {
-        if cond { on_true(self) } else { on_false(self) }
-    }
-}
-impl<T> DictLayoutExt for T {}

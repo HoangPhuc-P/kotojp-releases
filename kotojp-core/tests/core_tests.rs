@@ -91,8 +91,8 @@ fn test_fsrs_v5_scheduling() {
 fn test_vocab_import_fts5_search_and_benchmark() {
     let db = Database::open(":memory:").expect("open in-memory db");
     let vocab_json = include_str!("../../vocab_data.json");
-    let count = db.import_vocab_json(vocab_json).expect("import 601 vocab");
-    assert_eq!(count, 601);
+    let count = db.import_vocab_json(vocab_json).expect("import 807 vocab");
+    assert_eq!(count, 807);
 
     let t0 = Instant::now();
     let res1 = db.search_vocab("senkyo", -1, 0, 20).expect("search romaji");
