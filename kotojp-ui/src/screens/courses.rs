@@ -150,12 +150,14 @@ pub fn render_courses(
                                     32.0,
                                     theme,
                                 )
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.state.start_flashcard_session(lid);
-                                    this.state.practice_mode = PracticeSubMode::Flashcard;
-                                    this.state.active_tab = AppTab::Practice;
-                                    cx.notify();
-                                })),
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.state.start_flashcard_session(lid);
+                                        this.state.practice_mode = PracticeSubMode::Flashcard;
+                                        this.state.active_tab = AppTab::Practice;
+                                        cx.notify();
+                                    },
+                                )),
                             ),
                     ),
             );

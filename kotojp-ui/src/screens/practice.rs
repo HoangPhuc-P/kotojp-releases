@@ -745,4 +745,3 @@ fn render_quiz(
         )
         .into_any_element()
 }
-

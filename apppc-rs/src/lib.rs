@@ -19,14 +19,12 @@ pub fn init_core(data_dir: &Path) -> Result<Arc<KotoJpCore>, String> {
         .get_setting("vocab_dataset_version".into())
         .ok()
         .flatten();
-    if core.vocab_count().unwrap_or(0) == 0 || cur_vocab_ver.as_deref() != Some(VOCAB_DATASET_VERSION)
+    if core.vocab_count().unwrap_or(0) == 0
+        || cur_vocab_ver.as_deref() != Some(VOCAB_DATASET_VERSION)
     {
         core.import_vocab_json(EMBEDDED_VOCAB.to_string())
             .map_err(|e| format!("import vocab: {}", e))?;
-        let _ = core.set_setting(
-            "vocab_dataset_version".into(),
-            VOCAB_DATASET_VERSION.into(),
-        );
+        let _ = core.set_setting("vocab_dataset_version".into(), VOCAB_DATASET_VERSION.into());
     }
     if core.kanji_count().unwrap_or(0) == 0 {
         core.import_kanji_json(EMBEDDED_KANJI.to_string())

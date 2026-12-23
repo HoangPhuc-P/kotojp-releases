@@ -7,8 +7,8 @@ use crate::state::{AppTab, KotoUiState, PracticeSubMode};
 use crate::theme::{KotoTheme, ThemeMode, sync_gpui_component_theme};
 use gpui::{
     AnyElement, App, AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, KeyBinding, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Subscription, Window, actions, div, px,
+    InteractiveElement, IntoElement, KeyBinding, ParentElement, Render, StatefulInteractiveElement,
+    Styled, Subscription, Window, actions, div, px,
 };
 use gpui_component::TitleBar;
 use gpui_component::input::{InputEvent, InputState};

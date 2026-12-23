@@ -427,7 +427,13 @@ fn render_vocab_detail_pane(
 
     // Furigana display
     if let Some(cache) = app.state.detail_cache.clone() {
-        scroll = scroll.child(koto_furigana(&cache.rubies, 42.0, 14.0, theme, |_, _, _| {}));
+        scroll = scroll.child(koto_furigana(
+            &cache.rubies,
+            42.0,
+            14.0,
+            theme,
+            |_, _, _| {},
+        ));
     }
 
     let sub_line = if app.state.show_romaji && !v.romaji.is_empty() {
@@ -634,4 +640,3 @@ fn render_vocab_detail_pane(
         .child(scroll)
         .into_any_element()
 }
-
