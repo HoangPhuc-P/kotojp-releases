@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "app": "KotoJP",
+  "repo": "HoangPhuc-P/kotojp-releases",
+  "version": "3.0.0",
+  "tag": "v3.0.0",
+  "published_at": "2026-12-24T04:03:12Z",
+  "release_notes": "### Added\n- **Zen-Clean UX/UI Overhaul (1:1 PC GPUI 0.3 & Android Jetpack Compose):**\n  - Eliminated duplicate KPIs, headers, and heatmaps: **Hôm nay** now centers on 1 Hero card + 1 primary CTA + 3 KPI cards + smart lesson suggestions; **Thống kê** owns the sole 30-day heatmap, clickable Leech words, Study Settings (`Mục tiêu ngày`, `Romaji`, Android `Nhắc ôn hàng ngày`), `.kotojp` Backup & Restore, and Ed25519 Updater.\n  - Added full **4-mode Quiz parity** (`Chọn nghĩa`, `Chọn cách đọc`, `Nghe hiểu` with auto-play TTS, `Điền vào câu`) + lesson filter on both PC and Android, plus keyboard shortcuts (`1–4`, `Enter`/`Space`) on PC and `↑`/`↓` navigation in Spotlight (`Ctrl+K`).\n  - Added free-practice fallback (`get_lesson_practice_cards`) so **Ôn lại bài** always opens cards even when `due == 0`.\n  - Restored streamlined **`.kotojp` Backup & Restore** (native `rfd` dialogs on Windows, SAF on Android) with favorite-safe transaction merge.\n- **Single Source of Truth Dataset:** Consolidated `vocab_data.json` (807 words, 22 lessons) into `data/vocab_data.json`, shared by both Rust embedding and Android Gradle `assets.srcDirs`.\n\n### Fixed\n- **Critical Android Bugs & Dark Mode WCAG:**\n  - Fixed Flashcard session hijacking and every-2nd-card skipping after rating/favorite taps; fixed Dictionary filter wiping & stale bottom-sheet state; added 150ms debounced/cancellable search.\n  - Fixed Dark Mode primary button contrast (**2.98:1 → 6.29:1 AA+**) and dynamic light/dark system bar icons.\n  - Fixed `KotoJpCore` native handle leaks, swallowed `CancellationException`, missing `POST_NOTIFICATIONS` permission check, widget refresh after reviews, narrow-screen 2×2 FSRS buttons, `Quiz` initial `0/0` flash, and `UpdateVerifier`/`ApkInstaller` `versionCode` alignment.\n- **Core Engine (`kotojp-core`) Hardening:**\n  - Fixed FSRS v5 `Review` branch to use pre-update `D`, fractional `elapsed_days`, `saturating_add` overflow guards, realistic `>= 14` day auto-mastered threshold, and rounded month interval formatting.\n  - Fixed **35-day streak truncation** (now unlimited accurate calendar streak via grouped SQL), **Quiz 700-word cutoff** (now all 807 words with deduplicated options and non-leaking `fill_blank`), `toggle_mastered` SRS fields, Katakana↔Hiragana & NFD diacritic/macron search, escaped `%`/`_` wildcards, `0.0%` retention when no logs exist, and `PRAGMA busy_timeout = 5000`.\n- **Windows Desktop (`apppc-rs`) Security & Reliability:**\n  - Eliminated PowerShell TTS string-interpolation injection by passing text/rate via environment variables; fixed shutdown/zombie child race.\n  - Fixed elevated UAC updater path quoting on paths with spaces (`C:\\Program Files\\...`), UAC cancel handling, non-elevated relaunch, `--self-test` pipe deadlock (`Stdio::null()` + `wait()`), in-flight lock, filename traversal check, `api.github.com/repos/` allowlist, disk checks on target drive, WAL/SHM legacy DB migration, and native Win32 error dialog on startup failure.\n- **CI/CD & Scripts:**\n  - Fixed `sign-windows.ps1` ignoring `signtool verify` exit code, `generate-android-keystore.sh` SIGPIPE, `release.yml` concurrency + `updater-metadata` worktree + `env:` passing, and updated `package-windows-zip.py` / `bump-version.py` for v3.0.0.\n\n### Removed\n- Permanently removed dead modules, scripts, icons, dependencies, and duplicate datasets from pre-v2.8 features (`kanji.rs`, `confusables.rs`, `sync.rs`, `kotojp-core/data/`, `appandroid-kt/app/src/main/assets/`, 6 unused PC tray/Tauri icons, 9 unused SVGs/drawables, `extract_soumatome.py`, `build_kanji_dataset.py`, `open-lan-sync-firewall.ps1`, `navigation-compose`, `glance-material3`, and ~1,000+ lines of dead UI state/components).\n\n---",
+  "windows": {
+    "filename": "KotoJP-windows-x64.zip",
+    "size": 18482239,
+    "sha256": "594ca17632e4cd012c1948b330062dfe8acd37346e023f2e675528f5c684860d",
+    "download_url": "https://github.com/HoangPhuc-P/kotojp-releases/releases/download/v3.0.0/KotoJP-windows-x64.zip",
+    "min_os": "Windows 10 x64"
+  },
+  "android": {
+    "filename": "KotoJP-android.apk",
+    "version_code": 11,
+    "size": 9628860,
+    "sha256": "5ddf0d94b903ef5a45d4b675111ead4445dc9879c76298f212e33cad48ab73c8",
+    "download_url": "https://github.com/HoangPhuc-P/kotojp-releases/releases/download/v3.0.0/KotoJP-android.apk",
+    "min_sdk": 26,
+    "supported_abis": [
+      "arm64-v8a",
+      "x86_64"
+    ]
+  }
+}
