@@ -1,5 +1,6 @@
 package vn.kotojp.app.ui.screens
 
+import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -29,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -37,12 +38,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,58 +55,69 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import vn.kotojp.app.KotoJpViewModel
-import vn.kotojp.app.R
-import vn.kotojp.app.UiState
-import vn.kotojp.app.ui.components.KanjiDrawCanvas
-import vn.kotojp.app.ui.components.LessonPickerSheet
-import vn.kotojp.app.ui.theme.FsrsAgain
-import vn.kotojp.app.ui.theme.FsrsEasy
-import vn.kotojp.app.ui.theme.FsrsGood
-import vn.kotojp.app.ui.theme.FsrsHard
-import vn.kotojp.app.ui.theme.kotoCardBorder
 import kotlinx.coroutines.launch
-import uniffi.kotojp_core.HandwritingCandidate
 import uniffi.kotojp_core.QuizQuestion
 import uniffi.kotojp_core.ReviewRating
 import uniffi.kotojp_core.SchedulePreview
-import uniffi.kotojp_core.StrokePoint
+import vn.kotojp.app.KotoJpViewModel
+import vn.kotojp.app.R
+import vn.kotojp.app.UiState
+import vn.kotojp.app.ui.components.LessonPickerSheet
+import vn.kotojp.app.ui.theme.LocalKotoColors
+import vn.kotojp.app.ui.theme.kotoCardBorder
+import java.util.Locale
+
+private val PRACTICE_MODES = listOf("Thẻ ghi nhớ", "Trắc nghiệm")
+private val QUIZ_MODES = listOf(
+    "meaning" to "Chọn nghĩa",
+    "reading" to "Cách đọc",
+    "listening" to "Nghe hiểu",
+    "fill_blank" to "Điền câu"
+)
+private val OPTION_LETTERS = listOf("A", "B", "C", "D")
+
+private data class RatingBtnSpec(
+    val rating: ReviewRating,
+    val title: String,
+    val interval: String,
+    val bg: Color,
+    val fg: Color,
+    val border: Color
+)
 
 @Composable
 fun PracticeScreen(
     state: UiState,
     vm: KotoJpViewModel,
+    onBackHome: () -> Unit,
+    modifier: Modifier = Modifier,
     initialMode: Int = 0,
     navNonce: Int = 0
 ) {
-    var mode by remember(initialMode, navNonce) { mutableIntStateOf(if (initialMode == 1) 1 else 0) } // 0=SRS, 1=Quiz
+    var mode by rememberSaveable(initialMode, navNonce) { mutableIntStateOf(if (initialMode == 1) 1 else 0) }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        val modeLabels = listOf("Thẻ nhớ", "Trắc nghiệm")
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            modeLabels.forEachIndexed { idx, label ->
+            PRACTICE_MODES.forEachIndexed { idx, label ->
                 SegmentedButton(
                     selected = mode == idx,
                     onClick = { mode = idx },
-                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = modeLabels.size),
+                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = PRACTICE_MODES.size),
                     label = {
-                        Text(
-                            label,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Text(label, fontSize = 12.5.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                 )
             }
@@ -111,35 +125,94 @@ fun PracticeScreen(
 
         when (mode) {
             1 -> QuizSubScreen(state, vm)
-            else -> FlashcardSubScreen(state, vm, navNonce)
+            else -> FlashcardSubScreen(state, vm, navNonce, onBackHome)
         }
     }
 }
 
 @Composable
-private fun FlashcardSubScreen(state: UiState, vm: KotoJpViewModel, navNonce: Int) {
+private fun FlashcardSubScreen(
+    state: UiState,
+    vm: KotoJpViewModel,
+    navNonce: Int,
+    onBackHome: () -> Unit
+) {
     val cards = state.dueCards
     var idx by remember(state.dueSessionId, navNonce) { mutableIntStateOf(0) }
     var flipped by remember(state.dueSessionId, navNonce) { mutableStateOf(false) }
+    var sessionTotal by remember(state.dueSessionId, navNonce) { mutableIntStateOf(0) }
+    var sessionCorrect by remember(state.dueSessionId, navNonce) { mutableIntStateOf(0) }
+    var cardShownAt by remember(state.dueSessionId, navNonce) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var preview by remember { mutableStateOf<SchedulePreview?>(null) }
+    var showLessonPicker by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    val kotoColors = LocalKotoColors.current
 
     if (cards.isEmpty() || idx >= cards.size) {
+        val summaryText = if (sessionTotal > 0) {
+            val pct = (sessionCorrect * 100) / sessionTotal
+            "Bạn vừa ôn $sessionTotal thẻ · Nhớ tốt $sessionCorrect/$sessionTotal ($pct%)"
+        } else {
+            "Bạn đã hoàn thành toàn bộ thẻ đến hạn trong hàng đợi này."
+        }
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(20.dp)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = kotoCardBorder(),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Đã ôn hết hàng đợi hiện tại!", fontWeight = FontWeight.Bold, fontSize = 18.sp, textAlign = TextAlign.Center)
-                Text(
-                    "Bạn có thể tải thêm thẻ mới hoặc chọn bài học trong tab Khóa học.",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                Button(onClick = { idx = 0; flipped = false; vm.loadDueCards(-1) }) {
-                    Text("Tải thêm thẻ")
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(24.dp).fillMaxWidth()
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = kotoColors.goodBg
+                    ) {
+                        Text(
+                            "Hoàn thành phiên học!",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = kotoColors.goodFg,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                    Text(
+                        "Tuyệt vời! Đã ôn hết hàng đợi",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        summaryText,
+                        fontSize = 13.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = onBackHome,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Về Hôm nay", maxLines = 1, softWrap = false)
+                        }
+                        Button(
+                            onClick = {
+                                idx = 0; flipped = false; sessionTotal = 0; sessionCorrect = 0
+                                if (state.activeLessonFilter > 0) vm.loadLessonPracticeCards(state.activeLessonFilter)
+                                else vm.loadDueCards(-1)
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text(
+                                if (state.activeLessonFilter > 0) "Ôn lại bài" else "Tải thêm",
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -149,12 +222,16 @@ private fun FlashcardSubScreen(state: UiState, vm: KotoJpViewModel, navNonce: In
     val card = cards[idx]
     LaunchedEffect(card.id) {
         preview = vm.previewSchedule(card.id)
+        cardShownAt = SystemClock.elapsedRealtime()
     }
-    val rot by animateFloatAsState(targetValue = if (flipped) 180f else 0f, label = "fcFlip")
+
+    val flipAnim = animateFloatAsState(targetValue = if (flipped) 180f else 0f, label = "fcFlip")
+    val showBack by remember { derivedStateOf { flipAnim.value > 90f } }
+    val progressFrac = idx.toFloat() / cards.size.coerceAtLeast(1).toFloat()
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         LinearProgressIndicator(
-            progress = { (idx + 1).toFloat() / cards.size.coerceAtLeast(1) },
+            progress = { progressFrac },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
@@ -165,40 +242,61 @@ private fun FlashcardSubScreen(state: UiState, vm: KotoJpViewModel, navNonce: In
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "Thẻ ${idx + 1}/${cards.size} · Bài ${card.lesson}",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+            FilterChip(
+                selected = state.activeLessonFilter > 0,
+                onClick = { showLessonPicker = true },
+                label = {
+                    Text(
+                        "${idx + 1}/${cards.size} · " + if (state.activeLessonFilter > 0) "Bài ${state.activeLessonFilter} ▾" else "Bài ${card.lesson} ▾",
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             )
-            OutlinedButton(
-                onClick = { vm.speak(card.hiragana.ifBlank { card.kanji }) },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-            ) {
-                Icon(painterResource(R.drawable.ic_ui_speaker), contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Nghe", fontSize = 13.sp, maxLines = 1, softWrap = false)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        vm.shuffleRemainingDueCards(idx)
+                        flipped = false
+                    },
+                    modifier = Modifier.heightIn(min = 40.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp)
+                ) {
+                    Icon(painterResource(R.drawable.ic_ui_shuffle), contentDescription = "Trộn thẻ", modifier = Modifier.size(16.dp))
+                }
+                OutlinedButton(
+                    onClick = { vm.speak(card.hiragana.ifBlank { card.kanji }) },
+                    modifier = Modifier.heightIn(min = 40.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp)
+                ) {
+                    Icon(painterResource(R.drawable.ic_ui_speaker), contentDescription = "Nghe", modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Nghe", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
+                }
             }
         }
 
+        // Flip card reading animation strictly in graphicsLayer + derivedStateOf
         Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .heightIn(min = 180.dp)
+                .heightIn(min = 190.dp)
                 .graphicsLayer {
-                    rotationY = rot
+                    rotationY = flipAnim.value
                     cameraDistance = 12f * density
                 }
-                .clickable {
+                .semantics {
+                    contentDescription = if (showBack) "Mặt sau thẻ ghi nhớ: ${card.meaning}" else "Mặt trước thẻ ghi nhớ: ${card.kanji}. Chạm để lật đáp án."
+                }
+                .clickable(role = Role.Button) {
                     flipped = !flipped
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (flipped) vm.speak(card.hiragana.ifBlank { card.kanji })
                 },
-            shape = RoundedCornerShape(24.dp),
-            border = kotoCardBorder(),
+            shape = RoundedCornerShape(22.dp),
+            border = if (flipped) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else kotoCardBorder(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Box(
@@ -207,7 +305,7 @@ private fun FlashcardSubScreen(state: UiState, vm: KotoJpViewModel, navNonce: In
                     .padding(20.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (rot <= 90f) {
+                if (!showBack) {
                     val frontFontSp = when {
                         card.kanji.length <= 4 -> 44.sp
                         card.kanji.length <= 8 -> 32.sp
@@ -223,7 +321,7 @@ private fun FlashcardSubScreen(state: UiState, vm: KotoJpViewModel, navNonce: In
                                 color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Text(
-                                    card.wordType,
+                                    "${card.wordType} · ${card.level}",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -242,11 +340,15 @@ private fun FlashcardSubScreen(state: UiState, vm: KotoJpViewModel, navNonce: In
                         Spacer(Modifier.height(16.dp))
                         Text(
                             "Chạm vào thẻ để lật đáp án",
-                            fontSize = 12.sp,
+                            fontSize = 12.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 } else {
+                    val subParts = buildList {
+                        if (state.showRomaji && card.romaji.isNotBlank()) add(card.romaji)
+                        if (card.hanviet.isNotBlank()) add(card.hanviet)
+                    }
                     Column(
                         modifier = Modifier
                             .graphicsLayer { rotationY = 180f }
@@ -255,21 +357,23 @@ private fun FlashcardSubScreen(state: UiState, vm: KotoJpViewModel, navNonce: In
                     ) {
                         Text(
                             card.hiragana,
-                            fontSize = 25.sp,
+                            fontSize = 26.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = kotoColors.accentText,
                             textAlign = TextAlign.Center
                         )
-                        Text(
-                            "${card.romaji} · ${card.hanviet}",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
+                        if (subParts.isNotEmpty()) {
+                            Text(
+                                subParts.joinToString(" · "),
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                         Spacer(Modifier.height(10.dp))
                         Text(
                             card.meaning,
-                            fontSize = 19.sp,
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
                         )
@@ -285,7 +389,7 @@ private fun FlashcardSubScreen(state: UiState, vm: KotoJpViewModel, navNonce: In
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     card.exampleVi,
-                                    fontSize = 12.sp,
+                                    fontSize = 12.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
@@ -296,17 +400,25 @@ private fun FlashcardSubScreen(state: UiState, vm: KotoJpViewModel, navNonce: In
                             if (card.exampleJp.isNotBlank()) {
                                 OutlinedButton(
                                     onClick = { vm.speak(card.exampleJp) },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    modifier = Modifier.heightIn(min = 40.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp)
                                 ) {
                                     Text("Đọc ví dụ", fontSize = 12.sp, maxLines = 1, softWrap = false)
                                 }
                             }
                             OutlinedButton(
                                 onClick = { vm.toggleFavorite(card.id) },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                modifier = Modifier.heightIn(min = 40.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp)
                             ) {
+                                Icon(
+                                    painterResource(if (card.isFavorite) R.drawable.ic_ui_star_filled else R.drawable.ic_ui_star),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
                                 Text(
-                                    if (card.isFavorite) "★ Đã thích" else "☆ Thích",
+                                    if (card.isFavorite) "Đã thích" else "Thích",
                                     fontSize = 12.sp,
                                     maxLines = 1,
                                     softWrap = false
@@ -334,47 +446,41 @@ private fun FlashcardSubScreen(state: UiState, vm: KotoJpViewModel, navNonce: In
             }
         } else {
             val p = preview
-            val kotoColors = vn.kotojp.app.ui.theme.LocalKotoColors.current
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val buttons = remember(p, kotoColors) {
                 listOf(
-                    listOf(ReviewRating.AGAIN, "Quên rồi", p?.againLabel ?: "", kotoColors.againBg, kotoColors.againFg, kotoColors.againColor),
-                    listOf(ReviewRating.HARD, "Hơi khó", p?.hardLabel ?: "", kotoColors.hardBg, kotoColors.hardFg, kotoColors.hardColor),
-                    listOf(ReviewRating.GOOD, "Nhớ tốt", p?.goodLabel ?: "", kotoColors.goodBg, kotoColors.goodFg, kotoColors.goodColor),
-                    listOf(ReviewRating.EASY, "Quá dễ", p?.easyLabel ?: "", kotoColors.easyBg, kotoColors.easyFg, kotoColors.easyColor)
-                ).forEach { entry ->
-                    val rating = entry[0] as ReviewRating
-                    val title = entry[1] as String
-                    val sub = entry[2] as String
-                    val bgCol = entry[3] as Color
-                    val fgCol = entry[4] as Color
-                    val borderCol = entry[5] as Color
-                    OutlinedButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            vm.submitReview(card.id, rating)
-                            idx += 1
-                            flipped = false
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 56.dp),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                        border = BorderStroke(1.5.dp, borderCol),
-                        colors = ButtonDefaults.outlinedButtonColors(containerColor = bgCol, contentColor = fgCol),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = fgCol, maxLines = 1, softWrap = false)
-                            if (sub.isNotBlank()) {
-                                Text(
-                                    sub,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = fgCol,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                    RatingBtnSpec(ReviewRating.AGAIN, "Quên rồi", p?.againLabel ?: "1 phút", kotoColors.againBg, kotoColors.againFg, kotoColors.againColor),
+                    RatingBtnSpec(ReviewRating.HARD, "Hơi khó", p?.hardLabel ?: "10 phút", kotoColors.hardBg, kotoColors.hardFg, kotoColors.hardColor),
+                    RatingBtnSpec(ReviewRating.GOOD, "Nhớ tốt", p?.goodLabel ?: "1 ngày", kotoColors.goodBg, kotoColors.goodFg, kotoColors.goodColor),
+                    RatingBtnSpec(ReviewRating.EASY, "Quá dễ", p?.easyLabel ?: "4 ngày", kotoColors.easyBg, kotoColors.easyFg, kotoColors.easyColor)
+                )
+            }
+            // Responsive 2x2 grid prevents cramped text clipping on narrow phones!
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                buttons.chunked(2).forEach { pair ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { spec ->
+                            OutlinedButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    val elapsed = (SystemClock.elapsedRealtime() - cardShownAt).coerceIn(0L, 120_000L)
+                                    vm.submitReview(card.id, spec.rating, elapsed)
+                                    sessionTotal += 1
+                                    if (spec.rating != ReviewRating.AGAIN) sessionCorrect += 1
+                                    idx += 1
+                                    flipped = false
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 54.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                border = BorderStroke(1.5.dp, spec.border),
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = spec.bg, contentColor = spec.fg),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(spec.title, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = spec.fg, maxLines = 1, softWrap = false)
+                                    Text(spec.interval, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = spec.fg, maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                     }
@@ -382,24 +488,49 @@ private fun FlashcardSubScreen(state: UiState, vm: KotoJpViewModel, navNonce: In
             }
         }
     }
+
+    if (showLessonPicker) {
+        LessonPickerSheet(
+            lessons = state.lessons,
+            selectedLesson = state.activeLessonFilter,
+            onSelect = { lesson ->
+                if (lesson > 0) vm.loadLessonPracticeCards(lesson) else vm.loadDueCards(-1)
+            },
+            onDismiss = { showLessonPicker = false }
+        )
+    }
 }
 
 @Composable
 private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
-    var mode by remember { mutableStateOf("meaning") }
-    var lessonFilter by remember { mutableIntStateOf(-1) }
+    var mode by rememberSaveable { mutableStateOf("meaning") }
+    var lessonFilter by rememberSaveable { mutableIntStateOf(-1) }
     var showLessonPicker by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
     var questions by remember { mutableStateOf<List<QuizQuestion>>(emptyList()) }
     var idx by remember { mutableIntStateOf(0) }
     var score by remember { mutableIntStateOf(0) }
     var selectedIdx by remember { mutableIntStateOf(-1) }
     val scope = rememberCoroutineScope()
+    val kotoColors = LocalKotoColors.current
+
+    fun loadNewQuiz(targetLesson: Int, targetMode: String) {
+        loading = true
+        scope.launch {
+            val loaded = vm.generateQuiz(targetLesson, targetMode, 10)
+            questions = loaded
+            idx = 0
+            score = 0
+            selectedIdx = -1
+            loading = false
+            if (targetMode == "listening" && loaded.isNotEmpty()) {
+                vm.speak(loaded[0].prompt)
+            }
+        }
+    }
 
     LaunchedEffect(mode, lessonFilter) {
-        questions = vm.generateQuiz(lessonFilter, mode, 10)
-        idx = 0
-        score = 0
-        selectedIdx = -1
+        loadNewQuiz(lessonFilter, mode)
     }
 
     Column(
@@ -419,9 +550,19 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
                 onClick = { showLessonPicker = true },
                 label = { Text(if (lessonFilter == -1) "Bài: Tất cả ▾" else "Bài $lessonFilter ▾", maxLines = 1, softWrap = false) }
             )
-            listOf("meaning" to "Nghĩa", "reading" to "Âm đọc", "fill_blank" to "Điền câu").forEach { (m, l) ->
+            QUIZ_MODES.forEach { (m, l) ->
                 FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(l, maxLines = 1, softWrap = false) })
             }
+        }
+
+        if (loading) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
+            }
+            return@Column
         }
 
         val q = questions.getOrNull(idx)
@@ -434,38 +575,34 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
+                    modifier = Modifier.fillMaxWidth().padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val total = questions.size.coerceAtLeast(1)
-                    val pct = (score * 100) / total
-                    Text("Hoàn thành Quiz!", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Kết quả: $score / ${questions.size} ($pct%)",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    if (questions.isEmpty()) {
+                        Text("Chưa đủ câu hỏi cho chế độ này", fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text("Hãy thử đổi sang bài học khác hoặc chọn 'Tất cả bài'.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    } else {
+                        val pct = (score * 100) / questions.size.coerceAtLeast(1)
+                        Text("Hoàn thành Trắc nghiệm!", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            String.format(Locale.US, "Kết quả: %d / %d (%d%%)", score, questions.size, pct),
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = kotoColors.accentText
+                        )
+                    }
                     Button(
-                        onClick = {
-                            scope.launch {
-                                questions = vm.generateQuiz(lessonFilter, mode, 10)
-                                idx = 0; score = 0; selectedIdx = -1
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 46.dp),
+                        onClick = { loadNewQuiz(lessonFilter, mode) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) { Text("Làm bộ mới") }
                 }
             }
         } else {
             val answered = selectedIdx != -1
+            val isLast = idx + 1 == questions.size
             LinearProgressIndicator(
-                progress = { (idx + 1).toFloat() / questions.size.coerceAtLeast(1) },
+                progress = { idx.toFloat() / questions.size.coerceAtLeast(1).toFloat() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
@@ -476,20 +613,33 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
                 border = kotoCardBorder(),
                 shape = RoundedCornerShape(18.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Câu ${idx + 1}/${questions.size}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Điểm: $score", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Điểm: $score", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = kotoColors.accentText)
                     }
-                    Text(q.prompt, fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
-                    if (q.subPrompt.isNotBlank()) {
-                        Text(q.subPrompt, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                    if (mode == "listening") {
+                        Text("Nghe phát âm và chọn nghĩa đúng:", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Button(
+                            onClick = { vm.speak(q.prompt) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(painterResource(R.drawable.ic_ui_speaker), contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Nghe lại")
+                        }
+                    } else {
+                        Text(q.prompt, fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
+                        if (q.subPrompt.isNotBlank()) {
+                            Text(q.subPrompt, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                    val letters = listOf("A", "B", "C", "D")
+
                     q.options.forEachIndexed { oIdx, opt ->
                         val isCorrect = oIdx == q.correctIndex
                         val isChosen = oIdx == selectedIdx
-                        val kotoColors = vn.kotojp.app.ui.theme.LocalKotoColors.current
                         val borderColor = when {
                             !answered -> kotoColors.borderStrong
                             isCorrect -> kotoColors.goodColor
@@ -515,9 +665,7 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
                                     if (isCorrect) score += 1
                                 }
                             },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(if (answered && (isCorrect || isChosen)) 2.dp else 1.dp, borderColor),
@@ -530,10 +678,10 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant
+                                    color = MaterialTheme.colorScheme.surface
                                 ) {
                                     Text(
-                                        text = letters.getOrElse(oIdx) { "${oIdx + 1}" },
+                                        text = OPTION_LETTERS.getOrElse(oIdx) { "${oIdx + 1}" },
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -550,17 +698,36 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
                             }
                         }
                     }
+
                     if (answered) {
-                        if (q.hint.isNotBlank()) {
-                            Text("Gợi ý: ${q.hint}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val ok = selectedIdx == q.correctIndex
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (ok) kotoColors.goodBg else kotoColors.againBg,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = if (ok) "Chính xác!" else "Chưa đúng — Đáp án đúng: ${q.correctAnswer}",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (ok) kotoColors.goodFg else kotoColors.againFg,
+                                modifier = Modifier.padding(12.dp)
+                            )
                         }
                         Button(
-                            onClick = { idx += 1; selectedIdx = -1 },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 46.dp),
+                            onClick = {
+                                val nextIdx = idx + 1
+                                idx = nextIdx
+                                selectedIdx = -1
+                                if (mode == "listening") {
+                                    questions.getOrNull(nextIdx)?.let { vm.speak(it.prompt) }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             shape = RoundedCornerShape(12.dp)
-                        ) { Text("Câu tiếp theo") }
+                        ) {
+                            Text(if (isLast) "Xem kết quả" else "Câu tiếp theo")
+                        }
                     }
                 }
             }
@@ -576,4 +743,3 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
         )
     }
 }
-

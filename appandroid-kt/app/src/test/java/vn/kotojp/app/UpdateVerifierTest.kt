@@ -103,7 +103,9 @@ class UpdateVerifierTest {
     @Test
     fun upgradeValidation_enforcesAntiDowngrade() {
         assertTrue(UpdateVerifier.isValidUpgrade("2.4.1", 7, "2.4.0", 6))
-        assertTrue(UpdateVerifier.isValidUpgrade("2.5.0", 6, "2.4.0", 6))
+        assertTrue(UpdateVerifier.isValidUpgrade("3.0.0", 11, "2.8.0", 10))
+        // Android strictly requires versionCode > installedVersionCode (aligned with ApkInstaller)
+        assertFalse(UpdateVerifier.isValidUpgrade("2.5.0", 6, "2.4.0", 6))
         assertFalse(UpdateVerifier.isValidUpgrade("2.4.0", 6, "2.4.0", 6))
         assertFalse(UpdateVerifier.isValidUpgrade("2.3.0", 5, "2.4.0", 6))
         assertFalse(UpdateVerifier.isValidUpgrade("invalid", 99, "2.4.0", 6))

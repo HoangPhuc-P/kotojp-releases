@@ -51,17 +51,21 @@ fn render_vocab_list_pane(
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
     let lesson_label = if app.state.lesson_filter <= 0 {
-        format!("Tất cả bài ({} từ)", app.state.stats.total_vocab)
+        "Tất cả bài ▾".to_string()
     } else {
         app.state
             .lessons
             .iter()
             .find(|l| l.lesson == app.state.lesson_filter)
-            .map(|l| format!("Bài {} · {}", l.lesson, l.title))
-            .unwrap_or_else(|| format!("Bài {}", app.state.lesson_filter))
+            .map(|l| format!("Bài {} · {} ▾", l.lesson, l.title))
+            .unwrap_or_else(|| format!("Bài {} ▾", app.state.lesson_filter))
     };
 
-    let left_w = (content_w * 0.36).clamp(248.0, 360.0);
+    let has_active_filter = !app.state.search_query.trim().is_empty()
+        || app.state.lesson_filter != -1
+        || app.state.status_filter != 0;
+
+    let left_w = (content_w * 0.36).clamp(256.0, 368.0);
     let mut pane = koto_card(theme)
         .w(px(left_w))
         .flex_shrink_0()
@@ -112,7 +116,6 @@ fn render_vocab_list_pane(
                 ),
         );
 
-    // Inline collapsible lesson picker menu (smoothly scrolls inside card)
     if app.state.lesson_picker_open {
         let mut picker_list = div()
             .w_full()
@@ -237,7 +240,47 @@ fn render_vocab_list_pane(
     }
     pane = pane.child(status_row);
 
-    // Scrollable word list
+    // Result count indicator
+    let count_label = if has_active_filter {
+        format!("{} kết quả", app.state.vocab_results.len())
+    } else {
+        format!("{} từ vựng", app.state.vocab_results.len())
+    };
+    pane = pane.child(
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .font_family(FONT_UI_FAMILY)
+                    .text_size(px(12.0))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(theme.text_muted)
+                    .child(count_label),
+            )
+            .child(if has_active_filter {
+                koto_button(
+                    "dict-reset-inline",
+                    None,
+                    "Đặt lại",
+                    ButtonVariant::Ghost,
+                    24.0,
+                    theme,
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.state.reset_dict_filters();
+                    this.sync_inputs_from_state(window, cx);
+                    cx.notify();
+                }))
+                .into_any_element()
+            } else {
+                div().into_any_element()
+            }),
+    );
+
+    // Scrollable word list (all 807 words!)
     let selected_id = app.state.selected_vocab.as_ref().map(|v| v.id.clone());
     let mut list_scroll = div()
         .flex_1()
@@ -255,11 +298,34 @@ fn render_vocab_list_pane(
             div()
                 .py(px(32.0))
                 .flex()
-                .justify_center()
-                .font_family(FONT_UI_FAMILY)
-                .text_size(px(13.5))
-                .text_color(theme.text_muted)
-                .child("Không tìm thấy từ vựng phù hợp"),
+                .flex_col()
+                .items_center()
+                .gap(px(10.0))
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(13.5))
+                        .text_color(theme.text_muted)
+                        .child("Không tìm thấy từ vựng phù hợp"),
+                )
+                .child(if has_active_filter {
+                    koto_button(
+                        "dict-reset-empty",
+                        None,
+                        "Đặt lại bộ lọc",
+                        ButtonVariant::Secondary,
+                        32.0,
+                        theme,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.state.reset_dict_filters();
+                        this.sync_inputs_from_state(window, cx);
+                        cx.notify();
+                    }))
+                    .into_any_element()
+                } else {
+                    div().into_any_element()
+                }),
         );
     } else {
         for (idx, v) in app.state.vocab_results.iter().enumerate() {
@@ -321,7 +387,7 @@ fn render_vocab_list_pane(
                         .child(
                             div()
                                 .font_family(FONT_JP_FAMILY)
-                                .text_size(px(13.0))
+                                .text_size(px(12.5))
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(if is_sel {
                                     theme.on_primary_soft
@@ -332,6 +398,11 @@ fn render_vocab_list_pane(
                         )
                         .child(if v.is_favorite {
                             svg_icon(icons::STAR_FILLED, 13.0, theme.favorite).into_any_element()
+                        } else {
+                            div().into_any_element()
+                        })
+                        .child(if v.is_mastered {
+                            svg_icon(icons::CHECK, 13.0, theme.good).into_any_element()
                         } else {
                             div().into_any_element()
                         }),
@@ -380,7 +451,7 @@ fn render_vocab_detail_pane(
         .pr(px(14.0))
         .flex()
         .flex_col()
-        .gap(px(12.0));
+        .gap(px(14.0));
 
     let Some(v) = app.state.selected_vocab.clone() else {
         return koto_card(theme)
@@ -411,44 +482,49 @@ fn render_vocab_detail_pane(
             format!("Bài {}", v.lesson),
             theme.primary_soft,
             theme.on_primary_soft,
-            Some(theme.primary),
+            None,
         ))
-        .child(koto_badge(None, v.level.clone(), lbg, lfg, Some(lfg)));
+        .child(koto_badge(None, v.level.clone(), lbg, lfg, None));
     if !v.word_type.is_empty() {
         badges = badges.child(koto_badge(
             None,
             v.word_type.clone(),
             theme.accent_soft,
             theme.on_accent_soft,
-            Some(theme.accent),
+            None,
         ));
     }
     scroll = scroll.child(badges);
 
-    // Furigana display
+    // Purely presentational Furigana display (no fake click/underline!)
     if let Some(cache) = app.state.detail_cache.clone() {
-        scroll = scroll.child(koto_furigana(
-            &cache.rubies,
-            42.0,
-            14.0,
-            theme,
-            |_, _, _| {},
-        ));
+        scroll = scroll.child(koto_furigana(&cache.rubies, 42.0, 14.0, theme));
     }
 
-    let sub_line = if app.state.show_romaji && !v.romaji.is_empty() {
-        format!("{}  ·  {}", v.romaji, v.hanviet)
-    } else {
-        v.hanviet.clone()
-    };
-    if !sub_line.is_empty() {
+    // Romaji + Han-Viet line with zero dangling separator
+    let sub_parts: Vec<&str> = [
+        if app.state.show_romaji && !v.romaji.is_empty() {
+            Some(v.romaji.as_str())
+        } else {
+            None
+        },
+        if !v.hanviet.is_empty() {
+            Some(v.hanviet.as_str())
+        } else {
+            None
+        },
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !sub_parts.is_empty() {
         scroll = scroll.child(
             div()
                 .font_family(FONT_UI_FAMILY)
                 .text_size(px(15.0))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .text_color(theme.text_muted)
-                .child(sub_line),
+                .child(sub_parts.join("  ·  ")),
         );
     }
 
@@ -554,7 +630,7 @@ fn render_vocab_detail_pane(
     // Example sentence
     if !v.example_jp.is_empty() {
         let ex_jp = v.example_jp.clone();
-        let mut ex_card = koto_soft_card(theme.surface_var, theme.border_strong)
+        let mut ex_card = koto_soft_card(theme.surface_var, theme.border)
             .flex()
             .flex_col()
             .gap(px(5.0))

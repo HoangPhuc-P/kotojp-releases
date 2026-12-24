@@ -56,3 +56,4 @@ $args += $TargetExe
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 & $SignTool verify /pa $TargetExe
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

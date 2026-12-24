@@ -58,7 +58,7 @@ pub mod light_hex {
     pub const SURFACE: u32 = 0xFFFFFF;
     pub const SURFACE_VARIANT: u32 = 0xE2E8F0;
     pub const SURFACE_ELEVATED: u32 = 0xFFFFFF;
-    pub const BORDER: u32 = 0x94A3B8;
+    pub const BORDER: u32 = 0xCBD5E1;
     pub const BORDER_STRONG: u32 = 0x64748B;
     pub const TEXT_PRIMARY: u32 = 0x090E1A;
     pub const TEXT_SECONDARY: u32 = 0x1E293B;
@@ -97,7 +97,7 @@ pub mod dark_hex {
     pub const SURFACE: u32 = 0x111827;
     pub const SURFACE_VARIANT: u32 = 0x1B2538;
     pub const SURFACE_ELEVATED: u32 = 0x1E293B;
-    pub const BORDER: u32 = 0x334155;
+    pub const BORDER: u32 = 0x243044;
     pub const BORDER_STRONG: u32 = 0x64748B;
     pub const TEXT_PRIMARY: u32 = 0xFFFFFF;
     pub const TEXT_SECONDARY: u32 = 0xE2E8F0;

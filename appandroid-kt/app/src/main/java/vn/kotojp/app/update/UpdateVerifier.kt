@@ -22,14 +22,17 @@ object UpdateVerifier {
         return try {
             val url = URL(urlStr.trim())
             if (!url.protocol.equals("https", ignoreCase = true)) return false
+            if (!url.userInfo.isNullOrEmpty()) return false
+            if (url.port != -1 && url.port != 443) return false
             val host = url.host.lowercase()
             if (host !in ALLOWED_HOSTS) return false
-            if (host == "github.com") {
-                val expectedPrefix = "/${repo.trim().lowercase()}/releases/download/"
-                if (!url.path.lowercase().startsWith(expectedPrefix)) return false
-            } else if (host == "raw.githubusercontent.com") {
-                val expectedPrefix = "/${repo.trim().lowercase()}/updater-metadata/"
-                if (!url.path.lowercase().startsWith(expectedPrefix)) return false
+            val lowerPath = url.path.lowercase()
+            if (lowerPath.contains("..") || lowerPath.contains("%2e%2e")) return false
+            val normalizedRepo = repo.trim().lowercase()
+            when (host) {
+                "api.github.com" -> if (!lowerPath.startsWith("/repos/$normalizedRepo/")) return false
+                "github.com" -> if (!lowerPath.startsWith("/$normalizedRepo/releases/download/")) return false
+                "raw.githubusercontent.com" -> if (!lowerPath.startsWith("/$normalizedRepo/updater-metadata/")) return false
             }
             true
         } catch (_: Exception) {
@@ -94,6 +97,10 @@ object UpdateVerifier {
         return nums
     }
 
+    /**
+     * Strict monotonic Android upgrade check aligned with ApkInstaller.verifyDownloadedApk:
+     * requires BOTH strictly greater versionCode AND non-decreasing semver.
+     */
     fun isValidUpgrade(
         remoteVersion: String,
         remoteVersionCode: Int,
@@ -101,12 +108,7 @@ object UpdateVerifier {
         currentVersionCode: Int
     ): Boolean {
         if (parseSemverTriple(remoteVersion) == null) return false
-        if (remoteVersionCode > 0 && remoteVersionCode < currentVersionCode) {
-            return false
-        }
-        if (remoteVersionCode > currentVersionCode) {
-            return compareSemver(remoteVersion, currentVersion) >= 0
-        }
-        return compareSemver(remoteVersion, currentVersion) > 0
+        if (remoteVersionCode <= currentVersionCode) return false
+        return compareSemver(remoteVersion, currentVersion) >= 0
     }
 }

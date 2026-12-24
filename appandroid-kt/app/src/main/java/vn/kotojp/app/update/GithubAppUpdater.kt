@@ -45,11 +45,10 @@ object GithubAppUpdater {
     private const val MAX_SIG_BYTES = 4 * 1024
     private const val MIN_FREE_BYTES = 50L * 1024L * 1024L
 
-    @Volatile
-    private var cachedEtag: String? = null
+    private data class EtagCache(val repo: String, val etag: String, val body: String)
 
     @Volatile
-    private var cachedReleaseBody: String? = null
+    private var etagCache: EtagCache? = null
 
     fun checkLatestUpdate(
         repo: String = BuildConfig.GITHUB_REPO,
@@ -62,6 +61,7 @@ object GithubAppUpdater {
             throw IOException("Địa chỉ repository GitHub không hợp lệ.")
         }
 
+        val prevCache = etagCache?.takeIf { it.repo.equals(repo, ignoreCase = true) }
         val conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
@@ -69,23 +69,22 @@ object GithubAppUpdater {
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "KotoJP-Android/$currentVersionName")
             setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-            cachedEtag?.let { setRequestProperty("If-None-Match", it) }
+            prevCache?.etag?.let { setRequestProperty("If-None-Match", it) }
         }
 
         val releaseBody: String = try {
             val code = conn.responseCode
             when (code) {
-                304 -> cachedReleaseBody
+                304 -> prevCache?.body
                     ?: throw IOException("Không có dữ liệu bộ nhớ đệm từ GitHub.")
                 404 -> throw IOException("Chưa có bản phát hành chính thức nào trên GitHub.")
                 403, 429 -> throw IOException(
                     "GitHub đang giới hạn tốc độ truy vấn, vui lòng thử lại sau ít phút."
                 )
                 in 200..299 -> {
-                    val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val body = String(readBytesBounded(conn.inputStream, 2 * 1024 * 1024), Charsets.UTF_8)
                     conn.getHeaderField("ETag")?.takeIf { it.isNotBlank() }?.let { etag ->
-                        cachedEtag = etag
-                        cachedReleaseBody = body
+                        etagCache = EtagCache(repo, etag, body)
                     }
                     body
                 }
@@ -277,6 +276,24 @@ object GithubAppUpdater {
         }
     }
 
+    private fun readBytesBounded(input: java.io.InputStream, maxBytes: Int): ByteArray {
+        val baos = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8 * 1024)
+        var total = 0
+        input.use { stream ->
+            while (true) {
+                val n = stream.read(buf)
+                if (n <= 0) break
+                total += n
+                if (total > maxBytes) {
+                    throw IOException("Dữ liệu tải về vượt quá giới hạn an toàn cho phép.")
+                }
+                baos.write(buf, 0, n)
+            }
+        }
+        return baos.toByteArray()
+    }
+
     private fun downloadSmallHttpsAsset(url: String, repo: String, maxBytes: Int): ByteArray {
         val conn = openAllowlistedHttpsGet(
             startUrl = url,
@@ -290,11 +307,7 @@ object GithubAppUpdater {
             if (contentLen > maxBytes) {
                 throw IOException("Tệp xác thực vượt quá kích thước cho phép.")
             }
-            val out = conn.inputStream.use { it.readBytes() }
-            if (out.size > maxBytes) {
-                throw IOException("Tệp xác thực vượt quá kích thước cho phép.")
-            }
-            return out
+            return readBytesBounded(conn.inputStream, maxBytes)
         } finally {
             conn.disconnect()
         }
@@ -305,7 +318,8 @@ object GithubAppUpdater {
         update: VerifiedAndroidUpdate,
         repo: String = BuildConfig.GITHUB_REPO,
         onProgress: (Long, Long) -> Unit,
-        onStage: (String) -> Unit
+        onStage: (String) -> Unit,
+        isCancelled: () -> Boolean = { false }
     ): File {
         val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
         updateDir.listFiles()?.forEach { it.delete() }
@@ -337,6 +351,7 @@ object GithubAppUpdater {
             conn.inputStream.use { input ->
                 FileOutputStream(partFile).use { output ->
                     while (true) {
+                        if (isCancelled()) throw kotlinx.coroutines.CancellationException("Download cancelled")
                         val read = input.read(buf)
                         if (read == -1) break
                         totalRead += read

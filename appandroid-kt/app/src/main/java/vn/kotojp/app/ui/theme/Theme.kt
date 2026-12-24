@@ -12,27 +12,19 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-// Synced 1:1 with shared-design/tokens.json v2.0.0 (WCAG 2.1 AA+/AAA High-Contrast)
+// Synced 1:1 with shared-design/tokens.json v3.0.0 (WCAG 2.1 AA+/AAA Zen-Clean)
 val IndigoPrimary = Color(0xFF4338CA)
 val IndigoDeep = Color(0xFF312E81)
 val IndigoLight = Color(0xFF818CF8)
 val IndigoSoft = Color(0xFFDCE4FF)
 val IndigoButtonDark = Color(0xFF4F46E5)
 val SakuraCoral = Color(0xFFBE123C)
-val SakuraCoralSoft = Color(0xFFFB7185)
-
-val FsrsAgain = Color(0xFFDC2626)
-val FsrsHard = Color(0xFFB45309)
-val FsrsGood = Color(0xFF047857)
-val FsrsEasy = Color(0xFF4338CA)
 
 @Immutable
 data class KotoSemanticColors(
+    val border: Color,
     val borderStrong: Color,
-    val textPrimary: Color,
-    val textSecondary: Color,
-    val textMuted: Color,
-    val primaryButton: Color,
+    val accentText: Color,
     val againColor: Color,
     val againBg: Color,
     val againFg: Color,
@@ -49,16 +41,25 @@ data class KotoSemanticColors(
     val n5Fg: Color,
     val n4Bg: Color,
     val n4Fg: Color,
-    val heatmap: List<Color>,
-    val isDark: Boolean
-)
+    val heatmap0: Color,
+    val heatmap1: Color,
+    val heatmap2: Color,
+    val heatmap3: Color,
+    val heatmap4: Color,
+) {
+    fun heatmapColor(count: Int): Color = when {
+        count <= 0 -> heatmap0
+        count < 5 -> heatmap1
+        count < 15 -> heatmap2
+        count < 30 -> heatmap3
+        else -> heatmap4
+    }
+}
 
 val LightKotoSemantics = KotoSemanticColors(
+    border = Color(0xFFCBD5E1),
     borderStrong = Color(0xFF64748B),
-    textPrimary = Color(0xFF090E1A),
-    textSecondary = Color(0xFF1E293B),
-    textMuted = Color(0xFF3F4F66),
-    primaryButton = Color(0xFF4338CA),
+    accentText = Color(0xFF4338CA),
     againColor = Color(0xFFDC2626),
     againBg = Color(0xFFFEE2E2),
     againFg = Color(0xFF991B1B),
@@ -75,22 +76,17 @@ val LightKotoSemantics = KotoSemanticColors(
     n5Fg = Color(0xFF14532D),
     n4Bg = Color(0xFFE0F2FE),
     n4Fg = Color(0xFF0C4A6E),
-    heatmap = listOf(
-        Color(0xFFCBD5E1),
-        Color(0xFFA5B4FC),
-        Color(0xFF6366F1),
-        Color(0xFF4338CA),
-        Color(0xFF312E81)
-    ),
-    isDark = false
+    heatmap0 = Color(0xFFCBD5E1),
+    heatmap1 = Color(0xFFA5B4FC),
+    heatmap2 = Color(0xFF6366F1),
+    heatmap3 = Color(0xFF4338CA),
+    heatmap4 = Color(0xFF312E81)
 )
 
 val DarkKotoSemantics = KotoSemanticColors(
+    border = Color(0xFF243044),
     borderStrong = Color(0xFF64748B),
-    textPrimary = Color(0xFFFFFFFF),
-    textSecondary = Color(0xFFE2E8F0),
-    textMuted = Color(0xFFCBD5E1),
-    primaryButton = IndigoButtonDark,
+    accentText = IndigoLight,
     againColor = Color(0xFFF87171),
     againBg = Color(0xFF5C1414),
     againFg = Color(0xFFFECACA),
@@ -107,19 +103,16 @@ val DarkKotoSemantics = KotoSemanticColors(
     n5Fg = Color(0xFFBBF7D0),
     n4Bg = Color(0xFF0A3E5E),
     n4Fg = Color(0xFFBAE6FD),
-    heatmap = listOf(
-        Color(0xFF1E293B),
-        Color(0xFF312E81),
-        Color(0xFF4F46E5),
-        Color(0xFF818CF8),
-        Color(0xFFC7D2FE)
-    ),
-    isDark = true
+    heatmap0 = Color(0xFF1E293B),
+    heatmap1 = Color(0xFF312E81),
+    heatmap2 = Color(0xFF4F46E5),
+    heatmap3 = Color(0xFF818CF8),
+    heatmap4 = Color(0xFFC7D2FE)
 )
 
 val LocalKotoColors = staticCompositionLocalOf { LightKotoSemantics }
 
-private val LightColors = lightColorScheme(
+internal val LightColors = lightColorScheme(
     primary = IndigoPrimary,
     onPrimary = Color.White,
     primaryContainer = IndigoSoft,
@@ -135,15 +128,16 @@ private val LightColors = lightColorScheme(
     surfaceVariant = Color(0xFFE2E8F0),
     onSurfaceVariant = Color(0xFF1E293B),
     outline = Color(0xFF64748B),
-    outlineVariant = Color(0xFF94A3B8)
+    outlineVariant = Color(0xFFCBD5E1)
 )
 
-private val DarkColors = darkColorScheme(
-    primary = IndigoLight,
+// Fixed Dark Mode contrast: primary=#4F46E5 w/ onPrimary=White (6.29:1 AA+), secondary=#BE123C w/ White (6.44:1 AA+)!
+internal val DarkColors = darkColorScheme(
+    primary = IndigoButtonDark,
     onPrimary = Color.White,
     primaryContainer = Color(0xFF2E2A72),
     onPrimaryContainer = Color(0xFFEEF2FF),
-    secondary = SakuraCoralSoft,
+    secondary = SakuraCoral,
     onSecondary = Color.White,
     secondaryContainer = Color(0xFF6B122B),
     onSecondaryContainer = Color(0xFFFFE4E6),
@@ -154,12 +148,12 @@ private val DarkColors = darkColorScheme(
     surfaceVariant = Color(0xFF1B2538),
     onSurfaceVariant = Color(0xFFE2E8F0),
     outline = Color(0xFF64748B),
-    outlineVariant = Color(0xFF334155)
+    outlineVariant = Color(0xFF243044)
 )
 
 @Composable
 fun kotoCardBorder(): BorderStroke =
-    BorderStroke(1.dp, LocalKotoColors.current.borderStrong)
+    BorderStroke(1.dp, LocalKotoColors.current.border)
 
 @Composable
 fun KotoTheme(

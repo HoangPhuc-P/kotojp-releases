@@ -10,6 +10,7 @@ use gpui::{
     AnyElement, BoxShadow, Context, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, hsla, point, px,
 };
+use gpui_component::scroll::ScrollableElement;
 use kotojp_core::models::ReviewRating;
 
 pub fn render_practice(
@@ -26,7 +27,7 @@ pub fn render_practice(
         .w_full()
         .min_w(px(0.0));
 
-    // Practice mode switcher (streamlined: Flashcard + Quiz)
+    // Mode switcher: Thẻ ghi nhớ / Trắc nghiệm
     let mut mode_row = div().flex().flex_row().flex_wrap().gap(px(8.0));
     for (pm, ico, label) in [
         (PracticeSubMode::Flashcard, icons::LAYERS, "Thẻ ghi nhớ"),
@@ -42,6 +43,12 @@ pub fn render_practice(
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.state.practice_mode = pm;
+                if pm == PracticeSubMode::Quiz
+                    && this.state.quiz_mode == "listening"
+                    && let Some(q) = this.state.quiz_questions.get(this.state.quiz_index)
+                {
+                    this.platform.speak_japanese(&q.prompt, 1.0);
+                }
                 cx.notify();
             })),
         );
@@ -50,10 +57,65 @@ pub fn render_practice(
 
     let body = match app.state.practice_mode {
         PracticeSubMode::Quiz => render_quiz(app, theme, content_w, cx),
-        _ => render_flashcard(app, theme, content_w, cx),
+        PracticeSubMode::Flashcard => render_flashcard(app, theme, content_w, cx),
     };
 
     root.child(body).into_any_element()
+}
+
+fn render_lesson_dropdown(
+    id_prefix: &'static str,
+    selected_lesson: i32,
+    app: &KotoAppView,
+    theme: &KotoTheme,
+    cx: &mut Context<KotoAppView>,
+    on_select: impl Fn(&mut KotoAppView, i32) + 'static + Copy,
+) -> AnyElement {
+    let mut list = div()
+        .w_full()
+        .max_h(px(200.0))
+        .overflow_y_scrollbar()
+        .id((id_prefix, 0usize))
+        .bg(theme.surface)
+        .border_1()
+        .border_color(theme.border_strong)
+        .rounded(px(12.0))
+        .p(px(8.0))
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .gap(px(6.0));
+
+    list = list.child(
+        koto_chip(
+            (id_prefix, 9999usize),
+            None,
+            "Tất cả bài",
+            selected_lesson == -1,
+            theme,
+        )
+        .on_click(cx.listener(move |this, _, _, cx| {
+            on_select(this, -1);
+            cx.notify();
+        })),
+    );
+    for l in app.state.lessons.clone() {
+        let lid = l.lesson;
+        list = list.child(
+            koto_chip(
+                (id_prefix, lid as usize),
+                None,
+                format!("Bài {}", lid),
+                selected_lesson == lid,
+                theme,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                on_select(this, lid);
+                cx.notify();
+            })),
+        );
+    }
+    list.into_any_element()
 }
 
 fn render_flashcard(
@@ -63,11 +125,23 @@ fn render_flashcard(
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
     if app.state.fc_index >= app.state.fc_queue.len() {
+        let acc = if app.state.fc_session_total > 0 {
+            format!(
+                "Bạn đã ôn {} thẻ · Ghi nhớ tốt {}/{} ({:.0}%)",
+                app.state.fc_session_total,
+                app.state.fc_session_correct,
+                app.state.fc_session_total,
+                (app.state.fc_session_correct as f32 / app.state.fc_session_total as f32) * 100.0
+            )
+        } else {
+            "Bạn đã hoàn thành toàn bộ thẻ đến hạn trong hàng đợi này.".to_string()
+        };
+
         return div()
             .w_full()
             .flex()
             .justify_center()
-            .pt(px(28.0))
+            .pt(px(24.0))
             .child(
                 koto_card(theme)
                     .w_full()
@@ -81,7 +155,7 @@ fn render_flashcard(
                         "Hoàn thành phiên học!",
                         theme.good_bg,
                         theme.good_fg,
-                        Some(theme.good),
+                        None,
                     ))
                     .child(
                         div()
@@ -89,38 +163,46 @@ fn render_flashcard(
                             .text_size(px(20.0))
                             .font_weight(gpui::FontWeight::BOLD)
                             .text_color(theme.text_primary)
-                            .child("Tuyệt vời! Bạn đã ôn hết hàng đợi hiện tại"),
+                            .child("Tuyệt vời! Đã ôn hết hàng đợi"),
                     )
                     .child(
                         div()
                             .font_family(FONT_UI_FAMILY)
                             .text_size(px(14.0))
                             .text_color(theme.text_secondary)
-                            .child(format!(
-                                "Bạn vừa hoàn thành {} thẻ trong phiên này. Ôn đều mỗi ngày để nhớ cực lâu!",
-                                app.state.fc_session_total
-                            )),
+                            .child(acc),
                     )
                     .child(
                         div()
                             .flex()
                             .flex_row()
+                            .flex_wrap()
                             .gap(px(10.0))
                             .pt(px(6.0))
                             .child(
                                 koto_button(
                                     "fc-reload",
                                     Some(icons::SYNC),
-                                    "Tải thêm thẻ mới",
+                                    if app.state.fc_lesson_filter > 0 {
+                                        "Ôn lại bài này"
+                                    } else {
+                                        "Tải thêm thẻ"
+                                    },
                                     ButtonVariant::Primary,
                                     38.0,
                                     theme,
                                 )
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    let f = this.state.fc_lesson_filter;
-                                    this.state.start_flashcard_session(f);
-                                    cx.notify();
-                                })),
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
+                                        let f = this.state.fc_lesson_filter;
+                                        if f > 0 {
+                                            this.state.start_lesson_practice_session(f);
+                                        } else {
+                                            this.state.start_flashcard_session(-1);
+                                        }
+                                        cx.notify();
+                                    },
+                                )),
                             )
                             .child(
                                 koto_button(
@@ -131,10 +213,12 @@ fn render_flashcard(
                                     38.0,
                                     theme,
                                 )
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.state.active_tab = AppTab::Home;
-                                    cx.notify();
-                                })),
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
+                                        this.state.active_tab = AppTab::Home;
+                                        cx.notify();
+                                    },
+                                )),
                             ),
                     ),
             )
@@ -149,6 +233,11 @@ fn render_flashcard(
     } else {
         card.hiragana.clone()
     };
+    let lesson_btn_lbl = if app.state.fc_lesson_filter <= 0 {
+        "Tất cả bài ▾".to_string()
+    } else {
+        format!("Bài {} ▾", app.state.fc_lesson_filter)
+    };
 
     let top_bar = div()
         .w_full()
@@ -158,18 +247,40 @@ fn render_flashcard(
         .items_center()
         .justify_between()
         .gap(px(8.0))
-        .child(koto_badge(
-            None,
-            format!(
-                "Thẻ {}/{} · Bài {}",
-                app.state.fc_index + 1,
-                app.state.fc_queue.len(),
-                card.lesson
-            ),
-            theme.primary_soft,
-            theme.on_primary_soft,
-            Some(theme.primary),
-        ))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.0))
+                .child(koto_badge(
+                    None,
+                    format!(
+                        "Thẻ {}/{} · Bài {}",
+                        app.state.fc_index + 1,
+                        app.state.fc_queue.len(),
+                        card.lesson
+                    ),
+                    theme.primary_soft,
+                    theme.on_primary_soft,
+                    None,
+                ))
+                .child(
+                    koto_button(
+                        "fc-lesson-toggle",
+                        Some(icons::BOOK),
+                        lesson_btn_lbl,
+                        ButtonVariant::Secondary,
+                        32.0,
+                        theme,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.state.fc_lesson_picker_open = !this.state.fc_lesson_picker_open;
+                        cx.notify();
+                    })),
+                ),
+        )
         .child(
             div()
                 .flex()
@@ -242,7 +353,7 @@ fn render_flashcard(
                 format!("{} · {}", card.word_type, card.level),
                 theme.surface_var,
                 theme.text_secondary,
-                Some(theme.border_strong),
+                None,
             ))
             .child(
                 div()
@@ -260,37 +371,50 @@ fn render_flashcard(
                     .child("Nhấp vào thẻ hoặc nhấn Space để lật đáp án"),
             );
     } else {
-        let sub = if app.state.show_romaji && !card.romaji.is_empty() {
-            format!("{} · {}", card.romaji, card.hanviet)
-        } else {
-            card.hanviet.clone()
-        };
-        face_content = face_content
-            .child(
-                div()
-                    .font_family(FONT_JP_FAMILY)
-                    .text_size(px(30.0))
-                    .font_weight(gpui::FontWeight::BOLD)
-                    .text_color(theme.primary)
-                    .child(card.hiragana.clone()),
-            )
-            .child(
+        let sub_parts: Vec<&str> = [
+            if app.state.show_romaji && !card.romaji.is_empty() {
+                Some(card.romaji.as_str())
+            } else {
+                None
+            },
+            if !card.hanviet.is_empty() {
+                Some(card.hanviet.as_str())
+            } else {
+                None
+            },
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+
+        face_content = face_content.child(
+            div()
+                .font_family(FONT_JP_FAMILY)
+                .text_size(px(30.0))
+                .font_weight(gpui::FontWeight::BOLD)
+                .text_color(theme.primary)
+                .child(card.hiragana.clone()),
+        );
+        if !sub_parts.is_empty() {
+            face_content = face_content.child(
                 div()
                     .font_family(FONT_UI_FAMILY)
                     .text_size(px(14.5))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(theme.text_muted)
-                    .child(sub),
-            )
-            .child(
-                div()
-                    .font_family(FONT_UI_FAMILY)
-                    .text_size(px(22.0))
-                    .font_weight(gpui::FontWeight::BOLD)
-                    .text_color(theme.text_primary)
-                    .child(card.meaning.clone()),
+                    .child(sub_parts.join(" · ")),
             );
+        }
+        face_content = face_content.child(
+            div()
+                .font_family(FONT_UI_FAMILY)
+                .text_size(px(22.0))
+                .font_weight(gpui::FontWeight::BOLD)
+                .text_color(theme.text_primary)
+                .child(card.meaning.clone()),
+        );
         if !card.example_jp.is_empty() {
+            let ex_jp = card.example_jp.clone();
             face_content = face_content
                 .child(
                     div()
@@ -308,30 +432,46 @@ fn render_flashcard(
                         .child(card.example_vi.clone())
                 } else {
                     div()
-                });
+                })
+                .child(
+                    div().pt(px(4.0)).child(
+                        koto_button(
+                            "fc-speak-ex",
+                            Some(icons::SPEAKER),
+                            "Đọc ví dụ",
+                            ButtonVariant::Secondary,
+                            30.0,
+                            theme,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.platform.speak_japanese(&ex_jp, 0.95);
+                        })),
+                    ),
+                );
         }
     }
 
     let card_surface = div()
         .id("fc-flip-card")
         .w_full()
-        .min_h(px(270.0))
+        .min_h(px(280.0))
         .rounded(px(22.0))
         .bg(theme.surface)
-        .border_2()
         .border_color(if app.state.fc_flipped {
             theme.primary
         } else {
-            theme.border_strong
+            theme.border
         })
+        .border_1()
         .p(px(24.0))
         .flex()
         .flex_col()
         .cursor_pointer()
         .shadow(vec![BoxShadow {
-            color: hsla(0.61_f32, 0.35_f32, 0.1_f32, 0.12_f32),
-            offset: point(px(0.0), px(8.0)),
-            blur_radius: px(22.0),
+            color: hsla(0.61_f32, 0.30_f32, 0.1_f32, 0.08_f32),
+            offset: point(px(0.0), px(6.0)),
+            blur_radius: px(18.0),
             spread_radius: px(0.0),
             inset: false,
         }])
@@ -342,103 +482,146 @@ fn render_flashcard(
         }))
         .child(face_content);
 
-    // 4 FSRS rating buttons
-    let prev = app.state.fc_preview.clone();
-    let ratings = [
-        (
-            ReviewRating::Again,
-            "Quên rồi",
-            "1",
-            prev.as_ref()
-                .map(|p| p.again_label.clone())
-                .unwrap_or_else(|| "1 phút".into()),
-            theme.again_bg,
-            theme.again_fg,
-            theme.again,
-        ),
-        (
-            ReviewRating::Hard,
-            "Hơi khó",
-            "2",
-            prev.as_ref()
-                .map(|p| p.hard_label.clone())
-                .unwrap_or_else(|| "12 giờ".into()),
-            theme.hard_bg,
-            theme.hard_fg,
-            theme.hard,
-        ),
-        (
-            ReviewRating::Good,
-            "Nhớ tốt",
-            "3",
-            prev.as_ref()
-                .map(|p| p.good_label.clone())
-                .unwrap_or_else(|| "1 ngày".into()),
-            theme.good_bg,
-            theme.good_fg,
-            theme.good,
-        ),
-        (
-            ReviewRating::Easy,
-            "Quá dễ",
-            "4",
-            prev.as_ref()
-                .map(|p| p.easy_label.clone())
-                .unwrap_or_else(|| "4 ngày".into()),
-            theme.easy_bg,
-            theme.easy_fg,
-            theme.easy,
-        ),
-    ];
+    // Zen-Clean: Hide 4 FSRS rating buttons until card is flipped!
+    let action_area: AnyElement = if !app.state.fc_flipped {
+        koto_button(
+            "fc-reveal-btn",
+            None,
+            "Hiện đáp án (Space)",
+            ButtonVariant::Primary,
+            48.0,
+            theme,
+        )
+        .w_full()
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.state.flip_flashcard(this.platform.as_ref());
+            cx.notify();
+        }))
+        .into_any_element()
+    } else {
+        let prev = app.state.fc_preview.clone();
+        let ratings = [
+            (
+                ReviewRating::Again,
+                "Quên rồi",
+                "1",
+                prev.as_ref()
+                    .map(|p| p.again_label.clone())
+                    .unwrap_or_else(|| "1 phút".into()),
+                theme.again_bg,
+                theme.again_fg,
+                theme.again,
+            ),
+            (
+                ReviewRating::Hard,
+                "Hơi khó",
+                "2",
+                prev.as_ref()
+                    .map(|p| p.hard_label.clone())
+                    .unwrap_or_else(|| "10 phút".into()),
+                theme.hard_bg,
+                theme.hard_fg,
+                theme.hard,
+            ),
+            (
+                ReviewRating::Good,
+                "Nhớ tốt",
+                "3",
+                prev.as_ref()
+                    .map(|p| p.good_label.clone())
+                    .unwrap_or_else(|| "1 ngày".into()),
+                theme.good_bg,
+                theme.good_fg,
+                theme.good,
+            ),
+            (
+                ReviewRating::Easy,
+                "Quá dễ",
+                "4",
+                prev.as_ref()
+                    .map(|p| p.easy_label.clone())
+                    .unwrap_or_else(|| "4 ngày".into()),
+                theme.easy_bg,
+                theme.easy_fg,
+                theme.easy,
+            ),
+        ];
 
-    let rate_cols = if content_w >= 620.0 { 4 } else { 2 };
-    let mut rating_grid = div().flex().flex_col().gap(px(10.0)).w_full();
-    for (r_chunk_idx, chunk) in ratings.chunks(rate_cols).enumerate() {
-        let mut rating_row = div().flex().flex_row().gap(px(10.0)).w_full();
-        for (c_idx, (rating, title, key_lbl, interval, bg, fg, b_col)) in
-            chunk.iter().cloned().enumerate()
-        {
-            let ri = r_chunk_idx * rate_cols + c_idx;
-            rating_row = rating_row.child(
-                div()
-                    .id(("fc-rate", ri))
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .h(px(64.0))
-                    .rounded(px(14.0))
-                    .bg(bg)
-                    .border_2()
-                    .border_color(b_col)
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(2.0))
-                    .cursor_pointer()
-                    .hover(|s| s.opacity(0.9))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.state.submit_flashcard_rating(rating);
-                        cx.notify();
-                    }))
-                    .child(
-                        div()
-                            .font_family(FONT_UI_FAMILY)
-                            .text_size(px(14.5))
-                            .font_weight(gpui::FontWeight::BOLD)
-                            .text_color(fg)
-                            .child(title),
-                    )
-                    .child(
-                        div()
-                            .font_family(FONT_UI_FAMILY)
-                            .text_size(px(12.0))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(fg)
-                            .child(format!("{} · [{}]", interval, key_lbl)),
-                    ),
-            );
+        let rate_cols = if content_w >= 620.0 { 4 } else { 2 };
+        let mut rating_grid = div().flex().flex_col().gap(px(10.0)).w_full();
+        for (r_chunk_idx, chunk) in ratings.chunks(rate_cols).enumerate() {
+            let mut rating_row = div().flex().flex_row().gap(px(10.0)).w_full();
+            for (c_idx, (rating, title, key_lbl, interval, bg, fg, b_col)) in
+                chunk.iter().cloned().enumerate()
+            {
+                let ri = r_chunk_idx * rate_cols + c_idx;
+                rating_row = rating_row.child(
+                    div()
+                        .id(("fc-rate", ri))
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .h(px(64.0))
+                        .rounded(px(14.0))
+                        .bg(bg)
+                        .border_2()
+                        .border_color(b_col)
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(2.0))
+                        .cursor_pointer()
+                        .hover(|s| s.opacity(0.9))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.state.submit_flashcard_rating(rating);
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(14.5))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(fg)
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(12.0))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(fg)
+                                .child(format!("{} · [{}]", interval, key_lbl)),
+                        ),
+                );
+            }
+            rating_grid = rating_grid.child(rating_row);
         }
-        rating_grid = rating_grid.child(rating_row);
+        rating_grid.into_any_element()
+    };
+
+    let mut inner = div()
+        .w_full()
+        .max_w(px(720.0))
+        .flex()
+        .flex_col()
+        .gap(px(12.0))
+        .child(top_bar);
+
+    if app.state.fc_lesson_picker_open {
+        inner = inner.child(render_lesson_dropdown(
+            "fc-lesson-pick",
+            app.state.fc_lesson_filter,
+            app,
+            theme,
+            cx,
+            |this, lid| {
+                if lid > 0 {
+                    this.state.start_lesson_practice_session(lid);
+                } else {
+                    this.state.start_flashcard_session(-1);
+                }
+            },
+        ));
     }
 
     div()
@@ -446,13 +629,7 @@ fn render_flashcard(
         .flex()
         .justify_center()
         .child(
-            div()
-                .w_full()
-                .max_w(px(720.0))
-                .flex()
-                .flex_col()
-                .gap(px(12.0))
-                .child(top_bar)
+            inner
                 .child(koto_progress_bar(
                     frac,
                     7.0,
@@ -460,7 +637,7 @@ fn render_flashcard(
                     theme.primary_button,
                 ))
                 .child(card_surface)
-                .child(rating_grid),
+                .child(action_area),
         )
         .into_any_element()
 }
@@ -473,16 +650,28 @@ fn render_quiz(
 ) -> AnyElement {
     let total = app.state.quiz_questions.len();
     let cur = (app.state.quiz_index + 1).min(total.max(1));
+    let is_last = total > 0 && app.state.quiz_index + 1 == total;
 
-    let mut top = div()
-        .w_full()
-        .flex()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap(px(8.0));
     let mut modes = div().flex().flex_row().flex_wrap().gap(px(8.0));
+    let lesson_btn_lbl = if app.state.quiz_lesson_filter <= 0 {
+        "Tất cả bài ▾".to_string()
+    } else {
+        format!("Bài {} ▾", app.state.quiz_lesson_filter)
+    };
+    modes = modes.child(
+        koto_button(
+            "quiz-lesson-toggle",
+            Some(icons::BOOK),
+            lesson_btn_lbl,
+            ButtonVariant::Secondary,
+            33.0,
+            theme,
+        )
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.state.quiz_lesson_picker_open = !this.state.quiz_lesson_picker_open;
+            cx.notify();
+        })),
+    );
     for (qi, (qm, label)) in [
         ("meaning", "Chọn nghĩa"),
         ("reading", "Chọn cách đọc"),
@@ -502,18 +691,29 @@ fn render_quiz(
                 theme,
             )
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.state.start_quiz_session(mode_str);
+                this.state
+                    .start_quiz_session(mode_str, Some(this.platform.as_ref()));
                 cx.notify();
             })),
         );
     }
-    top = top.child(modes).child(koto_badge(
-        None,
-        format!("Câu {}/{} · Điểm {}", cur, total, app.state.quiz_score),
-        theme.primary_soft,
-        theme.on_primary_soft,
-        Some(theme.primary),
-    ));
+
+    let top = div()
+        .w_full()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap(px(8.0))
+        .child(modes)
+        .child(koto_badge(
+            None,
+            format!("Câu {}/{} · Điểm {}", cur, total, app.state.quiz_score),
+            theme.primary_soft,
+            theme.on_primary_soft,
+            None,
+        ));
 
     let body = if let Some(q) = app.state.quiz_questions.get(app.state.quiz_index).cloned() {
         let prompt_block = if app.state.quiz_mode == "listening" {
@@ -535,7 +735,7 @@ fn render_quiz(
                         koto_button(
                             "quiz-listen-play",
                             Some(icons::SPEAKER),
-                            "Phát âm lại",
+                            "Nghe lại",
                             ButtonVariant::Primary,
                             36.0,
                             theme,
@@ -599,7 +799,7 @@ fn render_quiz(
                         .flex()
                         .flex_row()
                         .items_center()
-                        .justify_between()
+                        .gap(px(10.0))
                         .cursor_pointer()
                         .hover(|s| s.border_color(theme.primary))
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -608,6 +808,19 @@ fn render_quiz(
                         }))
                         .child(
                             div()
+                                .px(px(7.0))
+                                .py(px(2.0))
+                                .rounded(px(6.0))
+                                .bg(theme.surface)
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(11.5))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(theme.text_muted)
+                                .child(format!("{}", idx + 1)),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
                                 .font_family(FONT_UI_FAMILY)
                                 .text_size(px(14.5))
                                 .font_weight(gpui::FontWeight::BOLD)
@@ -671,13 +884,17 @@ fn render_quiz(
                         koto_button(
                             "quiz-next-btn",
                             Some(icons::CHEVRON_RIGHT),
-                            "Câu tiếp theo",
+                            if is_last {
+                                "Xem kết quả"
+                            } else {
+                                "Câu tiếp theo (Enter)"
+                            },
                             ButtonVariant::Primary,
                             34.0,
                             theme,
                         )
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.state.next_quiz_question();
+                            this.state.next_quiz_question(Some(this.platform.as_ref()));
                             cx.notify();
                         })),
                     ),
@@ -709,7 +926,11 @@ fn render_quiz(
                     .font_family(FONT_UI_FAMILY)
                     .text_size(px(14.0))
                     .text_color(theme.text_secondary)
-                    .child("Làm thêm bộ câu hỏi mới để luyện phản xạ nhé!"),
+                    .child(if total == 0 {
+                        "Chưa đủ câu hỏi cho bài học này ở chế độ hiện tại."
+                    } else {
+                        "Làm thêm bộ câu hỏi mới để luyện phản xạ nhé!"
+                    }),
             )
             .child(
                 koto_button(
@@ -722,26 +943,42 @@ fn render_quiz(
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
                     let m = this.state.quiz_mode.clone();
-                    this.state.start_quiz_session(&m);
+                    this.state
+                        .start_quiz_session(&m, Some(this.platform.as_ref()));
                     cx.notify();
                 })),
             )
             .into_any_element()
     };
 
+    let mut inner = div()
+        .w_full()
+        .max_w(px(720.0))
+        .flex()
+        .flex_col()
+        .gap(px(12.0))
+        .child(top);
+
+    if app.state.quiz_lesson_picker_open {
+        inner = inner.child(render_lesson_dropdown(
+            "quiz-lesson-pick",
+            app.state.quiz_lesson_filter,
+            app,
+            theme,
+            cx,
+            |this, lid| {
+                this.state.quiz_lesson_filter = lid;
+                let m = this.state.quiz_mode.clone();
+                this.state
+                    .start_quiz_session(&m, Some(this.platform.as_ref()));
+            },
+        ));
+    }
+
     div()
         .w_full()
         .flex()
         .justify_center()
-        .child(
-            div()
-                .w_full()
-                .max_w(px(720.0))
-                .flex()
-                .flex_col()
-                .gap(px(12.0))
-                .child(top)
-                .child(body),
-        )
+        .child(inner.child(body))
         .into_any_element()
 }

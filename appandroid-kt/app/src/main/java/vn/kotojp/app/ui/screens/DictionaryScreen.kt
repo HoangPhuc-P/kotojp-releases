@@ -21,8 +21,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -37,6 +40,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,17 +48,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import uniffi.kotojp_core.ConjugationItem
-import uniffi.kotojp_core.PitchMora
 import uniffi.kotojp_core.RubySegment
 import uniffi.kotojp_core.VocabEntry
 import vn.kotojp.app.KotoJpViewModel
@@ -62,33 +68,48 @@ import vn.kotojp.app.R
 import vn.kotojp.app.UiState
 import vn.kotojp.app.ui.components.FuriganaText
 import vn.kotojp.app.ui.components.LessonPickerSheet
+import vn.kotojp.app.ui.theme.LocalKotoColors
 import vn.kotojp.app.ui.theme.kotoCardBorder
+
+private val STATUS_FILTERS = listOf("Tất cả" to 0, "Yêu thích" to 1, "Cần ôn" to 2, "Đã thuộc" to 3)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DictionaryScreen(
     state: UiState,
     vm: KotoJpViewModel,
+    modifier: Modifier = Modifier,
     initialQuery: String = "",
     initialLesson: Int = -1,
     navNonce: Int = 0
 ) {
-    var query by remember { mutableStateOf(initialQuery) }
-    var lessonFilter by remember { mutableIntStateOf(initialLesson) }
-    var statusFilter by remember { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    var lessonFilter by rememberSaveable { mutableIntStateOf(initialLesson) }
+    var statusFilter by rememberSaveable { mutableIntStateOf(0) }
     var selectedVocabSnapshot by remember { mutableStateOf<VocabEntry?>(null) }
     var showLessonPicker by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val listState = rememberLazyListState()
+    val kotoColors = LocalKotoColors.current
 
     LaunchedEffect(navNonce) {
         if (navNonce > 0) {
             query = initialQuery
             lessonFilter = initialLesson
-            vm.searchVocab(initialQuery, initialLesson, statusFilter)
+            statusFilter = 0
+            vm.searchVocab(initialQuery, initialLesson, 0, immediate = true)
         }
     }
 
+    // Dismiss IME when scrolling the results list
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) focusManager.clearFocus()
+    }
+
+    val hasActiveFilter = query.isNotBlank() || lessonFilter != -1 || statusFilter != 0
+
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -110,11 +131,13 @@ fun DictionaryScreen(
             },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = {
                         query = ""
-                        vm.searchVocab("", lessonFilter, statusFilter)
+                        vm.searchVocab("", lessonFilter, statusFilter, immediate = true)
                     }) {
                         Icon(
                             painterResource(R.drawable.ic_ui_close),
@@ -126,6 +149,7 @@ fun DictionaryScreen(
             }
         )
 
+        // Row 1: Lesson Picker + Status Chips (kept separate from display setting)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -144,20 +168,42 @@ fun DictionaryScreen(
                     )
                 }
             )
-            FilterChip(
-                selected = state.showRomaji,
-                onClick = { vm.toggleShowRomaji() },
-                label = { Text("Romaji", maxLines = 1, softWrap = false) }
-            )
-            listOf("Tất cả" to 0, "Yêu thích" to 1, "Cần ôn" to 2, "Đã thuộc" to 3).forEach { (lbl, sf) ->
+            STATUS_FILTERS.forEach { (lbl, sf) ->
                 FilterChip(
                     selected = statusFilter == sf,
                     onClick = {
                         statusFilter = sf
-                        vm.searchVocab(query, lessonFilter, sf)
+                        vm.searchVocab(query, lessonFilter, sf, immediate = true)
                     },
                     label = { Text(lbl, maxLines = 1, softWrap = false) }
                 )
+            }
+        }
+
+        // Result count bar + inline Reset button
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (hasActiveFilter) "${state.vocabResults.size} kết quả"
+                else "${state.vocabResults.size} từ vựng",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (hasActiveFilter) {
+                TextButton(
+                    onClick = {
+                        query = ""
+                        lessonFilter = -1
+                        statusFilter = 0
+                        vm.searchVocab("", -1, 0, immediate = true)
+                    }
+                ) {
+                    Text("Đặt lại bộ lọc", fontSize = 12.sp)
+                }
             }
         }
 
@@ -177,13 +223,16 @@ fun DictionaryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 14.sp
                     )
-                    if (query.isNotBlank() || lessonFilter != -1 || statusFilter != 0) {
-                        OutlinedButton(onClick = {
-                            query = ""
-                            lessonFilter = -1
-                            statusFilter = 0
-                            vm.searchVocab("", -1, 0)
-                        }) {
+                    if (hasActiveFilter) {
+                        OutlinedButton(
+                            onClick = {
+                                query = ""
+                                lessonFilter = -1
+                                statusFilter = 0
+                                vm.searchVocab("", -1, 0, immediate = true)
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
                             Text("Đặt lại bộ lọc")
                         }
                     }
@@ -191,11 +240,16 @@ fun DictionaryScreen(
             }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
-                items(state.vocabResults, key = { it.id }) { v ->
+                items(
+                    items = state.vocabResults,
+                    key = { it.id },
+                    contentType = { "vocab_row" }
+                ) { v ->
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -228,10 +282,20 @@ fun DictionaryScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (v.isFavorite) {
-                                        Text("★", color = MaterialTheme.colorScheme.secondary, fontSize = 13.sp)
+                                        Icon(
+                                            painterResource(R.drawable.ic_ui_star_filled),
+                                            contentDescription = "Yêu thích",
+                                            tint = kotoColors.hardColor,
+                                            modifier = Modifier.size(15.dp)
+                                        )
                                     }
                                     if (v.isMastered) {
-                                        Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Icon(
+                                            painterResource(R.drawable.ic_ui_check),
+                                            contentDescription = "Đã thuộc",
+                                            tint = kotoColors.goodColor,
+                                            modifier = Modifier.size(15.dp)
+                                        )
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(999.dp),
@@ -239,7 +303,7 @@ fun DictionaryScreen(
                                     ) {
                                         Text(
                                             "Bài ${v.lesson}",
-                                            fontSize = 10.sp,
+                                            fontSize = 10.5.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
@@ -250,7 +314,7 @@ fun DictionaryScreen(
                                 Text(
                                     v.hiragana,
                                     fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = kotoColors.accentText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -275,7 +339,7 @@ fun DictionaryScreen(
             selectedLesson = lessonFilter,
             onSelect = { lesson ->
                 lessonFilter = lesson
-                vm.searchVocab(query, lesson, statusFilter)
+                vm.searchVocab(query, lesson, statusFilter, immediate = true)
             },
             onDismiss = { showLessonPicker = false }
         )
@@ -283,8 +347,8 @@ fun DictionaryScreen(
 
     selectedVocabSnapshot?.let { snap ->
         val v = state.vocabResults.find { it.id == snap.id } ?: snap
-        var details by remember { mutableStateOf<Triple<List<RubySegment>, List<PitchMora>, List<ConjugationItem>>?>(null) }
-        LaunchedEffect(v.id) { details = vm.getWordDetails(v) }
+        var rubies by remember(v.id) { mutableStateOf<List<RubySegment>>(listOf(RubySegment(v.kanji, v.hiragana.takeIf { it.isNotBlank() && it != v.kanji }))) }
+        LaunchedEffect(v.id) { rubies = vm.getFurigana(v) }
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
         ModalBottomSheet(
@@ -303,88 +367,92 @@ fun DictionaryScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    DetailTag("Bài ${v.lesson}")
-                    DetailTag(v.level)
-                    if (v.wordType.isNotBlank()) DetailTag(v.wordType)
+                    DetailTag("Bài ${v.lesson}", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                    val (lBg, lFg) = when (v.level.uppercase()) {
+                        "N5" -> kotoColors.n5Bg to kotoColors.n5Fg
+                        "N4" -> kotoColors.n4Bg to kotoColors.n4Fg
+                        else -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+                    }
+                    DetailTag(v.level, lBg, lFg)
+                    if (v.wordType.isNotBlank()) {
+                        DetailTag(v.wordType, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
                 }
 
-                details?.let { (rubies, _, _) ->
-                    FuriganaText(rubies, fontSizeSp = 30f)
+                FuriganaText(rubies, fontSizeSp = 30f)
+
+                val subParts = buildList {
+                    if (state.showRomaji && v.romaji.isNotBlank()) add(v.romaji)
+                    if (v.hanviet.isNotBlank()) add(v.hanviet)
                 }
-                if (state.showRomaji && v.romaji.isNotBlank()) {
+                if (subParts.isNotEmpty()) {
                     Text(
-                        "${v.romaji} · ${v.hanviet}",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else if (v.hanviet.isNotBlank()) {
-                    Text(
-                        v.hanviet,
-                        fontSize = 13.sp,
+                        subParts.joinToString("  ·  "),
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Text(v.meaning, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(v.meaning, fontSize = 19.sp, fontWeight = FontWeight.Bold)
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { vm.speak(v.hiragana.ifBlank { v.kanji }, slow = false) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 42.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Icon(painterResource(R.drawable.ic_ui_speaker), contentDescription = null, modifier = Modifier.size(15.dp))
+                        Icon(painterResource(R.drawable.ic_ui_speaker), contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("Nghe", fontSize = 12.5.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text("Nghe 1.0x", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
                     }
                     OutlinedButton(
                         onClick = { vm.speak(v.hiragana.ifBlank { v.kanji }, slow = true) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 42.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Icon(painterResource(R.drawable.ic_ui_speaker), contentDescription = null, modifier = Modifier.size(15.dp))
+                        Icon(painterResource(R.drawable.ic_ui_speaker), contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("Đọc chậm", fontSize = 12.5.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text("Chậm 0.7x", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { vm.toggleFavorite(v.id) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 42.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
+                        Icon(
+                            painterResource(if (v.isFavorite) R.drawable.ic_ui_star_filled else R.drawable.ic_ui_star),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
                         Text(
-                            if (v.isFavorite) "★ Đã thích" else "☆ Yêu thích",
+                            if (v.isFavorite) "Đã thích" else "Yêu thích",
                             fontSize = 12.5.sp,
                             maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false
                         )
                     }
                     if (v.isMastered) {
                         Button(
                             onClick = { vm.toggleMastered(v.id) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 42.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
-                            Text("✓ Đã thuộc", fontSize = 12.5.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                            Icon(painterResource(R.drawable.ic_ui_check), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Đã thuộc", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
                         }
                     } else {
                         OutlinedButton(
                             onClick = { vm.toggleMastered(v.id) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 42.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
-                            Text("✓ Thuộc", fontSize = 12.5.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                            Icon(painterResource(R.drawable.ic_ui_check), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Thuộc", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -393,7 +461,7 @@ fun DictionaryScreen(
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                         Column(
                             modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -404,11 +472,12 @@ fun DictionaryScreen(
                                     "VÍ DỤ MINH HỌA",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = kotoColors.accentText
                                 )
                                 OutlinedButton(
                                     onClick = { vm.speak(v.exampleJp, slow = false) },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    modifier = Modifier.heightIn(min = 40.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp)
                                 ) {
                                     Icon(painterResource(R.drawable.ic_ui_speaker), contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
@@ -416,7 +485,7 @@ fun DictionaryScreen(
                                 }
                             }
                             Text(v.exampleJp, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                            if (v.exampleRomaji.isNotBlank()) {
+                            if (state.showRomaji && v.exampleRomaji.isNotBlank()) {
                                 Text(v.exampleRomaji, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (v.exampleVi.isNotBlank()) {
@@ -448,16 +517,16 @@ fun DictionaryScreen(
 }
 
 @Composable
-private fun DetailTag(text: String) {
+private fun DetailTag(text: String, bg: Color, fg: Color) {
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer
+        color = bg
     ) {
         Text(
             text = text,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = fg,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
         )
     }

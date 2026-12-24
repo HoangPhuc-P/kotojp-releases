@@ -15,6 +15,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   validate-release:
     name: Validate Release Metadata & Secrets
@@ -166,15 +170,17 @@ jobs:
           HAS_ANDROID_KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         run: |
           mkdir -p dist
-          APK_PATH="appandroid-kt/app/build/outputs/apk/release/app-release.apk"
           AAB_PATH="appandroid-kt/app/build/outputs/bundle/release/app-release.aab"
           if [ "$HAS_ANDROID_KS" = "true" ]; then
+            APK_PATH="appandroid-kt/app/build/outputs/apk/release/app-release.apk"
             APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner | sort -V | tail -n 1)
             if [ -z "$APKSIGNER" ]; then
               echo "ERROR: apksigner not found under Android SDK build-tools."
               exit 1
             fi
             "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
+          else
+            APK_PATH="appandroid-kt/app/build/outputs/apk/release/app-release-unsigned.apk"
           fi
           cp "$APK_PATH" dist/KotoJP-android.apk
           cp "$AAB_PATH" dist/KotoJP-android.aab
@@ -206,10 +212,12 @@ jobs:
           cp artifacts/kotojp-android-release/KotoJP-android.apk release-dist/
           cp artifacts/kotojp-android-release/KotoJP-android.aab release-play/
       - name: Extract release notes from CHANGELOG.md
+        env:
+          RELEASE_VERSION: ${{ needs.validate-release.outputs.version }}
         run: |
           python - << 'EOF'
-          import pathlib, re
-          ver = "${{ needs.validate-release.outputs.version }}"
+          import os, pathlib, re
+          ver = os.environ["RELEASE_VERSION"]
           text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
           m = re.search(rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
           notes = m.group(1).strip() if m else f"KotoJP v{ver} release."
@@ -243,12 +251,15 @@ jobs:
               exit 1
             fi
             echo "Skipping manifest signing (UPDATE_SIGNING_PRIVATE_KEY not configured)."
+            mkdir -p release-meta
           fi
       - name: Build clean Release Notes with Quick Download Table
+        env:
+          RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
         run: |
           python - << 'EOF'
-          import pathlib
-          tag = "${{ needs.validate-release.outputs.tag }}"
+          import os, pathlib
+          tag = os.environ["RELEASE_TAG"]
           notes = pathlib.Path("changelog-body.md").read_text(encoding="utf-8").strip()
           sums_path = pathlib.Path("release-meta/SHA256SUMS.txt")
           sums = sums_path.read_text(encoding="utf-8").strip() if sums_path.exists() else ""
@@ -281,25 +292,32 @@ jobs:
           path: release-play/KotoJP-android.aab
       - name: Publish signed updater metadata branch
         if: ${{ needs.validate-release.outputs.is_tag_release == 'true' }}
+        env:
+          RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
         run: |
-          TAG="${{ needs.validate-release.outputs.tag }}"
+          TAG="$RELEASE_TAG"
+          META_DIR="$(mktemp -d)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git fetch origin updater-metadata:refs/remotes/origin/updater-metadata 2>/dev/null; then
-            git checkout -B updater-metadata refs/remotes/origin/updater-metadata
+            git worktree add -B updater-metadata "$META_DIR" refs/remotes/origin/updater-metadata
           else
-            git checkout --orphan updater-metadata
-            git rm -rf --quiet .
+            git worktree add --detach "$META_DIR"
+            (cd "$META_DIR" && git checkout --orphan updater-metadata && git rm -rf --quiet .)
           fi
-          mkdir -p latest "releases/${TAG}"
-          cp release-meta/manifest.json release-meta/manifest.json.sig latest/
-          cp release-meta/manifest.json release-meta/manifest.json.sig "releases/${TAG}/"
-          printf "KotoJP Signed Auto-Updater Metadata Branch (managed by release.yml)\n" > README.md
-          git add latest "releases/${TAG}" README.md
-          if ! git diff --cached --quiet; then
-            git commit -m "chore(updater): publish signed manifest for ${TAG}"
-            git push origin updater-metadata
-          fi
+          mkdir -p "$META_DIR/latest" "$META_DIR/releases/${TAG}"
+          cp release-meta/manifest.json release-meta/manifest.json.sig "$META_DIR/latest/"
+          cp release-meta/manifest.json release-meta/manifest.json.sig "$META_DIR/releases/${TAG}/"
+          printf "KotoJP Signed Auto-Updater Metadata Branch (managed by release.yml)\n" > "$META_DIR/README.md"
+          (
+            cd "$META_DIR"
+            git add latest "releases/${TAG}" README.md
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(updater): publish signed manifest for ${TAG}"
+              git push origin updater-metadata
+            fi
+          )
+          git worktree remove --force "$META_DIR"
       - name: Publish GitHub Release
         if: ${{ needs.validate-release.outputs.is_tag_release == 'true' }}
         uses: softprops/action-gh-release@v2

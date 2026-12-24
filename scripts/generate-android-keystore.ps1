@@ -23,12 +23,17 @@ if (Test-Path $KeystorePath) {
 }
 
 $Keytool = Get-Command keytool -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
-if (-not $Keytool) {
-    $Jdk21Keytool = "C:\Program Files\Android\openjdk\jdk-21.0.8\bin\keytool.exe"
-    if (Test-Path $Jdk21Keytool) { $Keytool = $Jdk21Keytool }
+if (-not $Keytool -and $env:JAVA_HOME) {
+    $JavaHomeKeytool = Join-Path $env:JAVA_HOME "bin\keytool.exe"
+    if (Test-Path $JavaHomeKeytool) { $Keytool = $JavaHomeKeytool }
 }
 if (-not $Keytool) {
-    Write-Error "keytool not found on PATH or in Android OpenJDK."
+    $Found = Get-ChildItem "C:\Program Files\Android\openjdk\*\bin\keytool.exe" -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+    if ($Found) { $Keytool = $Found }
+}
+if (-not $Keytool) {
+    Write-Error "keytool not found on PATH, JAVA_HOME, or Android OpenJDK."
 }
 
 $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()

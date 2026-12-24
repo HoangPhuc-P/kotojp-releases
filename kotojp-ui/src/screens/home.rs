@@ -1,8 +1,7 @@
 use crate::app::KotoAppView;
 use crate::assets::{FONT_UI_FAMILY, icons};
 use crate::components::{
-    ButtonVariant, koto_badge, koto_button, koto_card, koto_heatmap_30d, koto_progress_bar,
-    svg_icon,
+    ButtonVariant, koto_badge, koto_button, koto_card, koto_progress_bar, svg_icon,
 };
 use crate::state::{AppTab, PracticeSubMode};
 use crate::theme::KotoTheme;
@@ -21,7 +20,7 @@ pub fn render_home(
     let mut root = div()
         .flex()
         .flex_col()
-        .gap(px(16.0))
+        .gap(px(18.0))
         .w_full()
         .min_w(px(0.0));
 
@@ -47,7 +46,7 @@ pub fn render_home(
                         .child(
                             div()
                                 .font_family(FONT_UI_FAMILY)
-                                .text_size(px(17.0))
+                                .text_size(px(16.5))
                                 .font_weight(gpui::FontWeight::BOLD)
                                 .text_color(theme.on_primary_soft)
                                 .child("Chào mừng bạn đến với KotoJP!"),
@@ -74,7 +73,7 @@ pub fn render_home(
                         .font_family(FONT_UI_FAMILY)
                         .text_size(px(13.5))
                         .text_color(theme.on_primary_soft)
-                        .child("Chọn nhịp học mỗi ngày để hệ thống nhắc ôn đúng lúc sắp quên:"),
+                        .child("Chọn nhịp học mỗi ngày (bạn có thể đổi lại bất cứ lúc nào trong Thống kê):"),
                 )
                 .child(
                     div()
@@ -128,13 +127,19 @@ pub fn render_home(
         );
     }
 
-    // 2. High-Contrast Gradient Hero Card
+    // 2. Single Zen-Clean Gradient Hero Card (1 clear CTA)
     let due = app.state.stats.due_count;
     let headline = if due > 0 {
-        format!("Còn {} thẻ đến giờ ôn rồi!", due)
+        format!("Còn {} thẻ đến giờ ôn", due)
     } else {
-        "Tuyệt vời! Bạn đã hoàn thành thẻ hôm nay".to_string()
+        "Hoàn thành mục tiêu hôm nay!".to_string()
     };
+    let sub_copy = if due > 0 {
+        "Thuật toán FSRS v5 nhắc đúng lúc bạn sắp quên. Bắt đầu phiên ôn ngắn 5 phút."
+    } else {
+        "Bạn có thể học thêm từ mới hoặc ôn lại các bài đã học bất cứ lúc nào."
+    };
+    let cta_label = if due > 0 { "Ôn ngay" } else { "Học thêm" };
     let goal = app.state.daily_goal.max(1);
     let prog = (app.state.stats.reviewed_today as f32 / goal as f32).clamp(0.0_f32, 1.0_f32);
     let (grad_a, grad_b) = theme.hero_gradient_colors();
@@ -142,14 +147,12 @@ pub fn render_home(
     let hero = div()
         .w_full()
         .rounded(px(20.0))
-        .p(px(24.0))
+        .p(px(26.0))
         .bg(linear_gradient(
             135.0,
             linear_color_stop(grad_a, 0.0),
             linear_color_stop(grad_b, 1.0),
         ))
-        .border_1()
-        .border_color(gpui::rgb(0x818CF8))
         .flex()
         .flex_row()
         .flex_wrap()
@@ -166,7 +169,7 @@ pub fn render_home(
                 .child(
                     div()
                         .font_family(FONT_UI_FAMILY)
-                        .text_size(px(23.0))
+                        .text_size(px(24.0))
                         .font_weight(gpui::FontWeight::BOLD)
                         .text_color(gpui::white())
                         .child(headline),
@@ -176,11 +179,11 @@ pub fn render_home(
                         .font_family(FONT_UI_FAMILY)
                         .text_size(px(14.0))
                         .text_color(gpui::rgb(0xEEF2FF))
-                        .child("Ôn tập thông minh FSRS nhắc đúng thời điểm vàng. Chỉ 5 phút mỗi ngày để giữ chuỗi!"),
+                        .child(sub_copy),
                 )
                 .child(
                     div()
-                        .mt(px(4.0))
+                        .mt(px(6.0))
                         .flex()
                         .flex_col()
                         .gap(px(6.0))
@@ -208,11 +211,9 @@ pub fn render_home(
             div()
                 .id("hero-start-review")
                 .h(px(48.0))
-                .px(px(22.0))
+                .px(px(26.0))
                 .rounded(px(14.0))
                 .bg(gpui::white())
-                .border_1()
-                .border_color(gpui::rgb(0xC7D2FE))
                 .flex()
                 .flex_row()
                 .items_center()
@@ -229,34 +230,22 @@ pub fn render_home(
                 .child(
                     div()
                         .font_family(FONT_UI_FAMILY)
-                        .text_size(px(14.5))
+                        .text_size(px(15.0))
                         .font_weight(gpui::FontWeight::BOLD)
                         .text_color(gpui::rgb(0x1E1B4B))
                         .whitespace_nowrap()
-                        .child("Ôn nhanh 5 phút"),
+                        .child(cta_label),
                 ),
         );
     root = root.child(hero);
 
-    // 3. 4 Metric Bento Cards
+    // 3. 3 Clean KPI Cards (removed duplicated "Cần ôn hôm nay" already shown on Hero)
     let cards = [
-        (
-            "CẦN ÔN HÔM NAY",
-            format!("{}", app.state.stats.due_count),
-            format!("+{} từ mới sẵn sàng", app.state.stats.new_count),
-            theme.accent,
-        ),
         (
             "CHUỖI NGÀY HỌC",
             format!("{} ngày", app.state.stats.streak_days),
-            format!("Hôm nay: {} lượt", app.state.stats.reviewed_today),
+            format!("Hôm nay: {} lượt ôn", app.state.stats.reviewed_today),
             theme.primary,
-        ),
-        (
-            "ĐỘ GHI NHỚ",
-            format!("{:.1}%", app.state.stats.retention_rate),
-            "Mục tiêu chuẩn: 90%".to_string(),
-            theme.good,
         ),
         (
             "TỪ ĐÃ THUỘC",
@@ -264,22 +253,27 @@ pub fn render_home(
                 "{}/{}",
                 app.state.stats.mastered_count, app.state.stats.total_vocab
             ),
-            format!(
-                "{} yêu thích · {} hay quên",
-                app.state.stats.favorite_count, app.state.stats.leech_count
-            ),
+            format!("{} từ mới sẵn sàng", app.state.stats.new_count),
             theme.text_primary,
+        ),
+        (
+            "ĐỘ GHI NHỚ",
+            if app.state.stats.retention_rate > 0.0 {
+                format!("{:.1}%", app.state.stats.retention_rate)
+            } else {
+                "—".to_string()
+            },
+            if app.state.stats.retention_rate > 0.0 {
+                "Mục tiêu chuẩn: 90%".to_string()
+            } else {
+                "Chưa có lượt ôn nào".to_string()
+            },
+            theme.good,
         ),
     ];
 
+    let kpi_cols = if content_w >= 620.0 { 3 } else { 1 };
     let mut kpi_grid = div().flex().flex_col().gap(px(12.0)).w_full();
-    let kpi_cols = if content_w >= 860.0 {
-        4
-    } else if content_w >= 480.0 {
-        2
-    } else {
-        1
-    };
     for chunk in cards.chunks(kpi_cols) {
         let mut kpi_row = div().flex().flex_row().gap(px(14.0)).w_full();
         for (title, val, sub, col) in chunk {
@@ -315,21 +309,21 @@ pub fn render_home(
                     ),
             );
         }
-        for _ in 0..(kpi_cols.saturating_sub(chunk.len())) {
-            kpi_row = kpi_row.child(div().flex_1().min_w(px(0.0)));
-        }
         kpi_grid = kpi_grid.child(kpi_row);
     }
     root = root.child(kpi_grid);
 
-    // 4. Activity Heatmap + Quick Practice Actions
-    let mut heatmap_card = koto_card(theme)
-        .w_full()
-        .flex()
-        .flex_col()
-        .gap(px(12.0))
-        .child(
+    // 4. Compact Leech Nudge Banner (only shown when leech_count > 0)
+    if app.state.stats.leech_count > 0 {
+        root = root.child(
             div()
+                .w_full()
+                .rounded(px(14.0))
+                .bg(theme.accent_soft)
+                .border_1()
+                .border_color(theme.accent)
+                .px(px(16.0))
+                .py(px(12.0))
                 .flex()
                 .flex_row()
                 .flex_wrap()
@@ -339,91 +333,29 @@ pub fn render_home(
                 .child(
                     div()
                         .flex()
-                        .flex_col()
-                        .gap(px(2.0))
+                        .flex_row()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(svg_icon(icons::SPARKLES, 16.0, theme.on_accent_soft))
                         .child(
                             div()
                                 .font_family(FONT_UI_FAMILY)
-                                .text_size(px(16.0))
-                                .font_weight(gpui::FontWeight::BOLD)
-                                .text_color(theme.text_primary)
-                                .child("Biểu đồ chuyên cần 30 ngày"),
-                        )
-                        .child(
-                            div()
-                                .font_family(FONT_UI_FAMILY)
-                                .text_size(px(12.5))
-                                .text_color(theme.text_muted)
-                                .child(
-                                    "Mỗi ô là 1 ngày — di chuột vào ô để xem số lượt ôn chi tiết",
-                                ),
+                                .text_size(px(13.5))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(theme.on_accent_soft)
+                                .child(format!(
+                                    "Bạn có {} từ hay quên — ôn lại ngay sẽ nhớ lâu hơn!",
+                                    app.state.stats.leech_count
+                                )),
                         ),
                 )
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .flex_wrap()
-                        .gap(px(8.0))
-                        .child(
-                            koto_button(
-                                "home-quick-dict",
-                                Some(icons::SEARCH),
-                                "Tra từ mới",
-                                ButtonVariant::Secondary,
-                                34.0,
-                                theme,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.state.active_tab = AppTab::Dictionary;
-                                cx.notify();
-                            })),
-                        )
-                        .child(
-                            koto_button(
-                                "home-quick-quiz",
-                                Some(icons::CHECK),
-                                "Trắc nghiệm",
-                                ButtonVariant::Secondary,
-                                34.0,
-                                theme,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.state.start_quiz_session("meaning");
-                                this.state.practice_mode = PracticeSubMode::Quiz;
-                                this.state.active_tab = AppTab::Practice;
-                                cx.notify();
-                            })),
-                        ),
-                ),
-        )
-        .child(koto_heatmap_30d(&app.state.stats.heatmap_30d, theme));
-
-    if app.state.stats.leech_count > 0 {
-        heatmap_card = heatmap_card.child(
-            div()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap(px(10.0))
-                .child(koto_badge(
-                    Some(icons::SPARKLES),
-                    format!(
-                        "Mẹo nhỏ: Bạn có {} từ hay quên — ôn lại ngay sẽ nhớ rất lâu!",
-                        app.state.stats.leech_count
-                    ),
-                    theme.accent_soft,
-                    theme.on_accent_soft,
-                    Some(theme.accent),
-                ))
                 .child(
                     koto_button(
                         "home-leech-review",
                         Some(icons::PLAY),
                         "Ôn từ hay quên",
                         ButtonVariant::Secondary,
-                        30.0,
+                        32.0,
                         theme,
                     )
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -433,11 +365,10 @@ pub fn render_home(
                 ),
         );
     }
-    root = root.child(heatmap_card);
 
-    // 5. Suggested Lessons preview (responsive 1..3 columns)
-    if !app.state.lessons.is_empty() {
-        let preview_lessons: Vec<_> = app.state.lessons.iter().take(3).cloned().collect();
+    // 5. Smart Suggested Lessons (prioritizes lessons with due cards / in-progress)
+    let suggested = app.state.suggested_lessons(3);
+    if !suggested.is_empty() {
         let lesson_cols = if content_w >= 820.0 {
             3
         } else if content_w >= 520.0 {
@@ -446,8 +377,8 @@ pub fn render_home(
             1
         };
         let mut lesson_grid = div().flex().flex_col().gap(px(12.0)).w_full();
-        for chunk in preview_lessons.chunks(lesson_cols) {
-            let mut lesson_row = div().flex().flex_row().gap(px(12.0)).w_full();
+        for chunk in suggested.chunks(lesson_cols) {
+            let mut lesson_row = div().flex().flex_row().gap(px(14.0)).w_full();
             for l in chunk {
                 let pct = if l.total > 0 {
                     (l.mastered as f32 / l.total as f32).clamp(0.0_f32, 1.0_f32)
@@ -455,13 +386,18 @@ pub fn render_home(
                     0.0_f32
                 };
                 let lid = l.lesson;
+                let btn_lbl = if l.due > 0 {
+                    format!("Ôn {} thẻ", l.due)
+                } else {
+                    "Ôn lại bài".to_string()
+                };
                 lesson_row = lesson_row.child(
                     koto_card(theme)
                         .flex_1()
                         .min_w(px(0.0))
                         .flex()
                         .flex_col()
-                        .gap(px(8.0))
+                        .gap(px(10.0))
                         .child(
                             div()
                                 .flex()
@@ -474,7 +410,7 @@ pub fn render_home(
                                     format!("Bài {}", l.lesson),
                                     theme.primary_soft,
                                     theme.on_primary_soft,
-                                    Some(theme.primary),
+                                    None,
                                 ))
                                 .child(
                                     div()
@@ -500,20 +436,18 @@ pub fn render_home(
                             theme.primary_button,
                         ))
                         .child(
-                            div().flex().flex_row().gap(px(8.0)).child(
+                            div().flex().flex_row().child(
                                 koto_button(
                                     ("home-lesson-go", lid as usize),
                                     Some(icons::PLAY),
-                                    "Ôn bài này",
+                                    btn_lbl,
                                     ButtonVariant::Secondary,
-                                    30.0,
+                                    32.0,
                                     theme,
                                 )
                                 .on_click(cx.listener(
                                     move |this, _, _, cx| {
-                                        this.state.start_flashcard_session(lid);
-                                        this.state.practice_mode = PracticeSubMode::Flashcard;
-                                        this.state.active_tab = AppTab::Practice;
+                                        this.state.start_lesson_practice_session(lid);
                                         cx.notify();
                                     },
                                 )),

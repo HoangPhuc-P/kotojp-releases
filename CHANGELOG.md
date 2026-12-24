@@ -9,6 +9,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ---
 
+## [3.0.0] - 2026-12-24
+
+### Added
+- **Zen-Clean UX/UI Overhaul (1:1 PC GPUI 0.3 & Android Jetpack Compose):**
+  - Eliminated duplicate KPIs, headers, and heatmaps: **Hôm nay** now centers on 1 Hero card + 1 primary CTA + 3 KPI cards + smart lesson suggestions; **Thống kê** owns the sole 30-day heatmap, clickable Leech words, Study Settings (`Mục tiêu ngày`, `Romaji`, Android `Nhắc ôn hàng ngày`), `.kotojp` Backup & Restore, and Ed25519 Updater.
+  - Added full **4-mode Quiz parity** (`Chọn nghĩa`, `Chọn cách đọc`, `Nghe hiểu` with auto-play TTS, `Điền vào câu`) + lesson filter on both PC and Android, plus keyboard shortcuts (`1–4`, `Enter`/`Space`) on PC and `↑`/`↓` navigation in Spotlight (`Ctrl+K`).
+  - Added free-practice fallback (`get_lesson_practice_cards`) so **Ôn lại bài** always opens cards even when `due == 0`.
+  - Restored streamlined **`.kotojp` Backup & Restore** (native `rfd` dialogs on Windows, SAF on Android) with favorite-safe transaction merge.
+- **Single Source of Truth Dataset:** Consolidated `vocab_data.json` (807 words, 22 lessons) into `data/vocab_data.json`, shared by both Rust embedding and Android Gradle `assets.srcDirs`.
+
+### Fixed
+- **Critical Android Bugs & Dark Mode WCAG:**
+  - Fixed Flashcard session hijacking and every-2nd-card skipping after rating/favorite taps; fixed Dictionary filter wiping & stale bottom-sheet state; added 150ms debounced/cancellable search.
+  - Fixed Dark Mode primary button contrast (**2.98:1 → 6.29:1 AA+**) and dynamic light/dark system bar icons.
+  - Fixed `KotoJpCore` native handle leaks, swallowed `CancellationException`, missing `POST_NOTIFICATIONS` permission check, widget refresh after reviews, narrow-screen 2×2 FSRS buttons, `Quiz` initial `0/0` flash, and `UpdateVerifier`/`ApkInstaller` `versionCode` alignment.
+- **Core Engine (`kotojp-core`) Hardening:**
+  - Fixed FSRS v5 `Review` branch to use pre-update `D`, fractional `elapsed_days`, `saturating_add` overflow guards, realistic `>= 14` day auto-mastered threshold, and rounded month interval formatting.
+  - Fixed **35-day streak truncation** (now unlimited accurate calendar streak via grouped SQL), **Quiz 700-word cutoff** (now all 807 words with deduplicated options and non-leaking `fill_blank`), `toggle_mastered` SRS fields, Katakana↔Hiragana & NFD diacritic/macron search, escaped `%`/`_` wildcards, `0.0%` retention when no logs exist, and `PRAGMA busy_timeout = 5000`.
+- **Windows Desktop (`apppc-rs`) Security & Reliability:**
+  - Eliminated PowerShell TTS string-interpolation injection by passing text/rate via environment variables; fixed shutdown/zombie child race.
+  - Fixed elevated UAC updater path quoting on paths with spaces (`C:\Program Files\...`), UAC cancel handling, non-elevated relaunch, `--self-test` pipe deadlock (`Stdio::null()` + `wait()`), in-flight lock, filename traversal check, `api.github.com/repos/` allowlist, disk checks on target drive, WAL/SHM legacy DB migration, and native Win32 error dialog on startup failure.
+- **CI/CD & Scripts:**
+  - Fixed `sign-windows.ps1` ignoring `signtool verify` exit code, `generate-android-keystore.sh` SIGPIPE, `release.yml` concurrency + `updater-metadata` worktree + `env:` passing, and updated `package-windows-zip.py` / `bump-version.py` for v3.0.0.
+
+### Removed
+- Permanently removed dead modules, scripts, icons, dependencies, and duplicate datasets from pre-v2.8 features (`kanji.rs`, `confusables.rs`, `sync.rs`, `kotojp-core/data/`, `appandroid-kt/app/src/main/assets/`, 6 unused PC tray/Tauri icons, 9 unused SVGs/drawables, `extract_soumatome.py`, `build_kanji_dataset.py`, `open-lan-sync-firewall.ps1`, `navigation-compose`, `glance-material3`, and ~1,000+ lines of dead UI state/components).
+
+---
+
 ## [2.8.0] - 2026-12-23
 
 ### Added

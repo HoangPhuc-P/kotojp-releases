@@ -37,6 +37,8 @@ fn render_spotlight_modal(
         });
     }
 
+    let sel_idx = app.state.spotlight_selected_idx;
+
     let mut results_col = div()
         .w_full()
         .max_h(px(330.0))
@@ -45,7 +47,7 @@ fn render_spotlight_modal(
         .pr(px(12.0))
         .flex()
         .flex_col()
-        .gap(px(8.0));
+        .gap(px(6.0));
 
     if app.state.spotlight_results.is_empty() {
         results_col = results_col.child(
@@ -61,54 +63,75 @@ fn render_spotlight_modal(
     } else {
         for (idx, v) in app.state.spotlight_results.iter().enumerate() {
             let vc = v.clone();
-            results_col = results_col.child(
-                div()
-                    .id(("spotlight-item", idx))
-                    .p(px(10.0))
-                    .rounded(px(12.0))
-                    .bg(theme.surface_var)
-                    .border_1()
-                    .border_color(theme.border_strong)
-                    .cursor_pointer()
-                    .hover(|s| s.border_color(theme.primary).bg(theme.primary_soft))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.state.select_spotlight_vocab(vc.clone());
-                        cx.notify();
-                    }))
-                    .flex()
-                    .flex_col()
-                    .gap(px(3.0))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .font_family(FONT_JP_FAMILY)
-                                    .text_size(px(18.0))
-                                    .font_weight(gpui::FontWeight::BOLD)
-                                    .text_color(theme.text_primary)
-                                    .child(v.kanji.clone()),
-                            )
-                            .child(
-                                div()
-                                    .font_family(FONT_JP_FAMILY)
-                                    .text_size(px(13.5))
-                                    .font_weight(gpui::FontWeight::BOLD)
-                                    .text_color(theme.primary)
-                                    .child(v.hiragana.clone()),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .font_family(FONT_UI_FAMILY)
-                            .text_size(px(13.0))
-                            .text_color(theme.text_secondary)
-                            .child(v.meaning.clone()),
-                    ),
-            );
+            let is_sel = idx == sel_idx;
+            let mut row = div()
+                .id(("spotlight-item", idx))
+                .p(px(10.0))
+                .rounded(px(12.0))
+                .bg(if is_sel {
+                    theme.primary_soft
+                } else {
+                    theme.surface_var
+                })
+                .border_color(if is_sel { theme.primary } else { theme.border })
+                .cursor_pointer()
+                .hover(|s| s.border_color(theme.primary).bg(theme.primary_soft))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.state.select_spotlight_vocab(vc.clone());
+                    cx.notify();
+                }))
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .font_family(FONT_JP_FAMILY)
+                                .text_size(px(17.5))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(if is_sel {
+                                    theme.on_primary_soft
+                                } else {
+                                    theme.text_primary
+                                })
+                                .child(v.kanji.clone()),
+                        )
+                        .child(
+                            div()
+                                .font_family(FONT_JP_FAMILY)
+                                .text_size(px(13.0))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(if is_sel {
+                                    theme.on_primary_soft
+                                } else {
+                                    theme.primary
+                                })
+                                .child(v.hiragana.clone()),
+                        ),
+                )
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(13.0))
+                        .text_color(if is_sel {
+                            theme.on_primary_soft
+                        } else {
+                            theme.text_secondary
+                        })
+                        .child(v.meaning.clone()),
+                );
+
+            if is_sel {
+                row = row.border_2();
+            } else {
+                row = row.border_1();
+            }
+            results_col = results_col.child(row);
         }
     }
 
@@ -116,7 +139,7 @@ fn render_spotlight_modal(
         .id("spotlight-backdrop")
         .absolute()
         .inset_0()
-        .bg(hsla(0.0, 0.0, 0.0, 0.56))
+        .bg(hsla(0.0, 0.0, 0.0, 0.52))
         .flex()
         .flex_col()
         .items_center()
@@ -133,16 +156,16 @@ fn render_spotlight_modal(
             div()
                 .id("spotlight-modal")
                 .w_full()
-                .max_w(px(590.0))
+                .max_w(px(580.0))
                 .bg(theme.surface)
-                .border_2()
+                .border_1()
                 .border_color(theme.border_strong)
                 .rounded(px(18.0))
                 .p(px(18.0))
                 .shadow(vec![BoxShadow {
-                    color: hsla(0.0, 0.0, 0.0, 0.35),
+                    color: hsla(0.0, 0.0, 0.0, 0.30),
                     offset: point(px(0.0), px(12.0)),
-                    blur_radius: px(32.0),
+                    blur_radius: px(28.0),
                     spread_radius: px(0.0),
                     inset: false,
                 }])
@@ -159,10 +182,10 @@ fn render_spotlight_modal(
                         .child(
                             div()
                                 .font_family(FONT_UI_FAMILY)
-                                .text_size(px(16.5))
+                                .text_size(px(16.0))
                                 .font_weight(gpui::FontWeight::BOLD)
                                 .text_color(theme.text_primary)
-                                .child("Tra nhanh (Ctrl+Shift+J / Ctrl+K)"),
+                                .child("Tra cứu nhanh"),
                         )
                         .child(
                             koto_button(
@@ -188,6 +211,13 @@ fn render_spotlight_modal(
                         .flex()
                         .flex_col()
                         .child(results_col),
+                )
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(11.5))
+                        .text_color(theme.text_muted)
+                        .child("↑/↓ để chọn · Enter để mở từ · Esc để đóng"),
                 ),
         )
         .into_any_element()

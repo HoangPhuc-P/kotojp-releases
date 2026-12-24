@@ -6,9 +6,9 @@ use crate::screens;
 use crate::state::{AppTab, KotoUiState, PracticeSubMode};
 use crate::theme::{KotoTheme, ThemeMode, sync_gpui_component_theme};
 use gpui::{
-    AnyElement, App, AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, KeyBinding, ParentElement, Render, StatefulInteractiveElement,
-    Styled, Subscription, Window, actions, div, px,
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, KeyBinding, ParentElement, Render, StatefulInteractiveElement, Styled,
+    Subscription, Window, actions, div, px,
 };
 use gpui_component::TitleBar;
 use gpui_component::input::{InputEvent, InputState};
@@ -88,8 +88,15 @@ impl KotoAppView {
                         cx.notify();
                     }
                     InputEvent::PressEnter { .. } => {
-                        if let Some(first) = this.state.spotlight_results.first().cloned() {
-                            this.state.select_spotlight_vocab(first);
+                        let idx = this.state.spotlight_selected_idx;
+                        if let Some(item) = this
+                            .state
+                            .spotlight_results
+                            .get(idx)
+                            .or_else(|| this.state.spotlight_results.first())
+                            .cloned()
+                        {
+                            this.state.select_spotlight_vocab(item);
                             cx.notify();
                         }
                     }
@@ -131,16 +138,9 @@ impl KotoAppView {
         }
         for ev in events {
             match ev {
-                PlatformEvent::ActivateWindow => {
-                    window.activate_window();
-                }
                 PlatformEvent::OpenSpotlight => {
                     window.activate_window();
                     self.state.open_spotlight();
-                }
-                PlatformEvent::QuitApp => {
-                    cx.quit();
-                    return;
                 }
                 other => self.state.apply_platform_event(other),
             }
@@ -161,10 +161,6 @@ impl KotoAppView {
         self.state.toggle_theme();
         sync_gpui_component_theme(self.state.theme_mode, Some(window), cx);
         cx.notify();
-    }
-
-    pub fn copy_to_clipboard(&self, text: &str, cx: &mut App) {
-        cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
     }
 
     fn any_input_focused(&self, window: &Window, cx: &App) -> bool {
@@ -194,7 +190,7 @@ impl Render for KotoAppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = KotoTheme::from_mode(self.state.theme_mode);
 
-        // 1. Clean Integrated Titlebar (displays "KotoJP" ONCE — never duplicated in sidebar!)
+        // 1. Clean Integrated Titlebar
         let title_bar = TitleBar::new().child(
             div()
                 .flex()
@@ -213,7 +209,7 @@ impl Render for KotoAppView {
                 ),
         );
 
-        // 2. Left Sidebar (224px) — starts cleanly with 5 navigation tabs
+        // 2. Left Sidebar (220px) — 5 clean navigation tabs
         let mut nav_list = div().flex().flex_col().gap(px(6.0)).w_full();
         for tab in AppTab::ALL {
             let active = self.state.active_tab == tab;
@@ -306,18 +302,15 @@ impl Render for KotoAppView {
             (icons::SUN, "Chế độ sáng")
         };
 
-        let viewport_w: f32 = window.viewport_size().width.into();
-        let _content_w = (viewport_w - 224.0).max(320.0);
-
         let sidebar = div()
-            .w(px(224.0))
+            .w(px(220.0))
             .h_full()
             .min_h(px(0.0))
             .overflow_hidden()
             .flex_shrink_0()
             .bg(theme.surface)
             .border_r_1()
-            .border_color(theme.border_strong)
+            .border_color(theme.border)
             .px(px(14.0))
             .py(px(14.0))
             .flex()
@@ -382,57 +375,28 @@ impl Render for KotoAppView {
                     ),
             );
 
-        // 3. Top Header Bar with active tab title + High-Contrast Metric Pills (responsive)
-        let header_badges = div()
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap(px(8.0))
-            .child(koto_badge(
-                Some(icons::FLAME),
-                format!("{} ngày streak", self.state.stats.streak_days),
-                theme.accent_soft,
-                theme.on_accent_soft,
-                Some(theme.accent),
-            ))
-            .child(koto_badge(
-                None,
-                format!(
-                    "{}/{} đã thuộc",
-                    self.state.stats.mastered_count, self.state.stats.total_vocab
-                ),
-                theme.primary_soft,
-                theme.on_primary_soft,
-                Some(theme.primary),
-            ));
-
+        // 3. Zen-Clean Top Header Bar (active tab title ONLY — zero duplicated badges!)
         let header = div()
             .w_full()
-            .min_h(px(58.0))
+            .h(px(54.0))
             .flex_shrink_0()
             .bg(theme.surface)
             .border_b_1()
-            .border_color(theme.border_strong)
-            .px(px(20.0))
-            .py(px(8.0))
+            .border_color(theme.border)
+            .px(px(22.0))
             .flex()
             .flex_row()
-            .flex_wrap()
             .items_center()
-            .justify_between()
-            .gap(px(10.0))
             .child(
                 div()
                     .font_family(FONT_UI_FAMILY)
-                    .text_size(px(20.0))
+                    .text_size(px(19.0))
                     .font_weight(gpui::FontWeight::BOLD)
                     .text_color(theme.text_primary)
                     .child(self.state.active_tab.label()),
-            )
-            .child(header_badges);
+            );
 
-        // 4. Main Active Content Area (strictly bounded flex container so inner scrollbars always engage)
+        // 4. Main Active Content Area
         let active_content: AnyElement = match self.state.active_tab {
             AppTab::Dictionary => div()
                 .flex_1()
@@ -470,7 +434,7 @@ impl Render for KotoAppView {
                             .w_full()
                             .overflow_y_scrollbar()
                             .id(("main-tab-scroll", tab as usize))
-                            .pl(px(20.0))
+                            .pl(px(22.0))
                             .pr(px(24.0))
                             .py(px(18.0))
                             .child(inner),
@@ -481,7 +445,7 @@ impl Render for KotoAppView {
 
         let overlays = render_overlays(self, &theme, window, cx);
 
-        // 5. Compose Root Shell with key bindings & Flashcard shortcuts
+        // 5. Root Shell with keyboard shortcuts
         let mut shell = div()
             .key_context(ACTION_CONTEXT)
             .track_focus(&self.focus_handle)
@@ -494,63 +458,102 @@ impl Render for KotoAppView {
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &CloseOverlay, _, cx| {
-                if this.state.spotlight_open || this.state.hw_open || this.state.lesson_picker_open
+                if this.state.spotlight_open
+                    || this.state.lesson_picker_open
+                    || this.state.fc_lesson_picker_open
+                    || this.state.quiz_lesson_picker_open
                 {
                     this.state.spotlight_open = false;
-                    this.state.hw_open = false;
                     this.state.lesson_picker_open = false;
+                    this.state.fc_lesson_picker_open = false;
+                    this.state.quiz_lesson_picker_open = false;
                     cx.notify();
                 }
             }))
             .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, window, cx| {
-                if this.state.spotlight_open
-                    || this.state.hw_open
-                    || this.any_input_focused(window, cx)
-                    || this.state.active_tab != AppTab::Practice
-                    || this.state.practice_mode != PracticeSubMode::Flashcard
-                {
+                let key = ev.keystroke.key.as_str();
+
+                // Spotlight arrow navigation (works even while Spotlight input is focused)
+                if this.state.spotlight_open {
+                    match key {
+                        "up" => {
+                            this.state.move_spotlight_selection(-1);
+                            cx.notify();
+                        }
+                        "down" => {
+                            this.state.move_spotlight_selection(1);
+                            cx.notify();
+                        }
+                        _ => {}
+                    }
                     return;
                 }
-                match ev.keystroke.key.as_str() {
-                    "space" => {
-                        this.state.flip_flashcard(this.platform.as_ref());
-                        cx.notify();
-                    }
-                    "r" => {
-                        this.state.shuffle_flashcards();
-                        cx.notify();
-                    }
-                    "a" => {
-                        if let Some(c) = this.state.fc_queue.get(this.state.fc_index) {
-                            let s = if c.hiragana.is_empty() {
-                                &c.kanji
-                            } else {
-                                &c.hiragana
+
+                if this.any_input_focused(window, cx) || this.state.active_tab != AppTab::Practice {
+                    return;
+                }
+
+                match this.state.practice_mode {
+                    PracticeSubMode::Flashcard => match key {
+                        "space" => {
+                            this.state.flip_flashcard(this.platform.as_ref());
+                            cx.notify();
+                        }
+                        "r" => {
+                            this.state.shuffle_flashcards();
+                            cx.notify();
+                        }
+                        "a" => {
+                            if let Some(c) = this.state.fc_queue.get(this.state.fc_index) {
+                                let s = if c.hiragana.is_empty() {
+                                    &c.kanji
+                                } else {
+                                    &c.hiragana
+                                };
+                                this.platform.speak_japanese(s, 1.0);
+                            }
+                        }
+                        "s" => {
+                            this.state.toggle_current_fc_favorite();
+                            cx.notify();
+                        }
+                        // Lock FSRS rating keys 1-4 until the card is flipped!
+                        "1" if this.state.fc_flipped => {
+                            this.state.submit_flashcard_rating(ReviewRating::Again);
+                            cx.notify();
+                        }
+                        "2" if this.state.fc_flipped => {
+                            this.state.submit_flashcard_rating(ReviewRating::Hard);
+                            cx.notify();
+                        }
+                        "3" if this.state.fc_flipped => {
+                            this.state.submit_flashcard_rating(ReviewRating::Good);
+                            cx.notify();
+                        }
+                        "4" if this.state.fc_flipped => {
+                            this.state.submit_flashcard_rating(ReviewRating::Easy);
+                            cx.notify();
+                        }
+                        _ => {}
+                    },
+                    PracticeSubMode::Quiz => {
+                        if this.state.quiz_chosen_idx.is_none() {
+                            let chosen = match key {
+                                "1" => Some(0),
+                                "2" => Some(1),
+                                "3" => Some(2),
+                                "4" => Some(3),
+                                _ => None,
                             };
-                            this.platform.speak_japanese(s, 1.0);
+                            if let Some(idx) = chosen {
+                                this.state.answer_quiz(idx);
+                                cx.notify();
+                            }
+                        } else if matches!(key, "enter" | "space") {
+                            this.state.next_quiz_question(Some(this.platform.as_ref()));
+                            cx.notify();
                         }
                     }
-                    "s" => {
-                        this.state.toggle_current_fc_favorite();
-                        cx.notify();
-                    }
-                    "1" => {
-                        this.state.submit_flashcard_rating(ReviewRating::Again);
-                        cx.notify();
-                    }
-                    "2" => {
-                        this.state.submit_flashcard_rating(ReviewRating::Hard);
-                        cx.notify();
-                    }
-                    "3" => {
-                        this.state.submit_flashcard_rating(ReviewRating::Good);
-                        cx.notify();
-                    }
-                    "4" => {
-                        this.state.submit_flashcard_rating(ReviewRating::Easy);
-                        cx.notify();
-                    }
-                    _ => {}
                 }
             }))
             .relative()

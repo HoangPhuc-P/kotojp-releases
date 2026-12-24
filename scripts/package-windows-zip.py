@@ -4,8 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
-import sys
 import tempfile
 import zipfile
 
@@ -28,32 +28,42 @@ copies or substantial portions of the Software.
 """
 
 
+def default_version() -> str:
+    cfg = REPO_ROOT / "release.config.json"
+    if cfg.is_file():
+        return str(json.loads(cfg.read_text(encoding="utf-8")).get("version", "3.0.0"))
+    return "3.0.0"
+
+
 def build_quick_guide(version: str) -> str:
     return f"""============================================================
-  KotoJP v{version} - Ung dung hoc tieng Nhat & Kanji Offline
+  KotoJP v{version} - Ung dung hoc tu vung JLPT N3 Offline
 ============================================================
 
 1. CACH MO UNG DUNG (PORTABLE - KHONG CAN CAI DAT)
    - Giai nen toan bo thu muc "KotoJP" ra Desktop, Documents hoac o D:\\.
    - Nhap dup chuot vao file "KotoJP.exe" de mo app ngay.
-   - Luu y: Nen giai nen ca thu muc KotoJP (khong keo le file KotoJP.exe ra ngoai)
-     de du lieu hoc tap duoc luu gon trong thu muc "kotojp_data" ben canh app.
+   - Nen giu nguyen thu muc KotoJP de du lieu hoc tap duoc luu gon
+     trong thu muc "kotojp_data" ben canh KotoJP.exe.
 
-2. DU LIEU & SAO LUU
-   - Tien do FSRS, danh sach Yeu thich va lich su on tap duoc luu tu dong
-     trong thu muc "kotojp_data\\kotojp.db" ngay canh KotoJP.exe.
-   - Co the sao luu thu cong thanh file .kotojp tai tab Thong ke -> Sao luu tien do.
+2. 5 MAN HINH HOC TAP TOI GIAN (ZEN-CLEAN)
+   - Hom nay:  Muc tieu ngay, chuoi ngay hoc, bai hoc de xuat va nut On ngay.
+   - Tra cuu:  Tim nhanh 807 tu vung (22 bai) theo Kanji, Kana, Romaji,
+               Han Viet hoac nghia tieng Viet khong dau. Nhan Ctrl+K de tra nhanh.
+   - Luyen tap: The ghi nho FSRS v5 (Space lat, 1-4 cham diem) va
+                Trac nghiem 4 che do (Chon nghia, Cach doc, Nghe hieu, Dien cau).
+   - Khoa hoc: Quan ly tien do 22 bai tu vung va on lai bat cu bai nao.
+   - Thong ke: Bieu do 30 ngay, Tu hay quen, Cai dat muc tieu ngay / Romaji,
+               Sao luu & Khoi phuc (.kotojp) va Cap nhat tu dong.
 
-3. DONG BO WI-FI GIUA PC VA DIEN THOAI ANDROID
-   - Ca 2 thiet bi dung chung 1 mang Wi-Fi.
-   - Tren PC vao tab Thong ke -> bam "Bat ket noi Wi-Fi" (hoac nhap IP tu dien thoai).
-   - Neu Windows Firewall chan ket noi tu dien thoai vao PC, bam chuot phai vao
-     file "open-lan-sync-firewall.ps1" -> "Run with PowerShell" de mo cong 47890.
+3. DU LIEU & SAO LUU
+   - Toan bo tien do duoc luu offline trong "kotojp_data\\kotojp.db".
+   - Vao tab Thong ke -> "Xuat sao luu" de luu file .kotojp an toan,
+     va "Khoi phuc tep" de nap lai tren PC hoac Android.
 
 4. CAP NHAT PHIEN BAN MOI
-   - Tai tab Thong ke -> bam "Kiem tra cap nhat". App tu dong tai ban moi,
-     xac thuc chu ky so Ed25519 + SHA-256 va tu cap nhat ma van giu nguyen
-     toan bo du lieu trong thu muc "kotojp_data".
+   - Tai tab Thong ke -> bam "Kiem tra cap nhat". App tu tai ban moi,
+     xac thuc chu ky so Ed25519 + SHA-256 va cap nhat giu nguyen du lieu.
 """
 
 
@@ -71,11 +81,9 @@ def package_windows_zip(*, exe_path: Path, out_zip: Path, version: str) -> list[
 
     license_src = REPO_ROOT / "LICENSE"
     notices_src = REPO_ROOT / "THIRD_PARTY_NOTICES.md"
-    firewall_src = REPO_ROOT / "scripts" / "open-lan-sync-firewall.ps1"
 
     added: list[str] = []
-    # Fixed timestamp keeps local & CI ZIP archives tidy and reproducible.
-    fixed_time = (2026, 12, 16, 0, 0, 0)
+    fixed_time = (2026, 12, 24, 0, 0, 0)
 
     def write_bytes(zf: zipfile.ZipFile, arcname: str, data: bytes, external_attr: int = 0o644 << 16) -> None:
         zi = zipfile.ZipInfo(filename=arcname, date_time=fixed_time)
@@ -87,9 +95,6 @@ def package_windows_zip(*, exe_path: Path, out_zip: Path, version: str) -> list[
     with zipfile.ZipFile(out_zip, mode="w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         write_bytes(zf, "KotoJP/KotoJP.exe", exe_path.read_bytes(), external_attr=0o755 << 16)
         write_bytes(zf, "KotoJP/HuongDanSuDung.txt", build_quick_guide(version).encode("utf-8"))
-
-        if firewall_src.is_file():
-            write_bytes(zf, "KotoJP/open-lan-sync-firewall.ps1", firewall_src.read_bytes())
         if license_src.is_file():
             write_bytes(zf, "KotoJP/LICENSE.txt", license_src.read_bytes())
         else:
@@ -113,10 +118,11 @@ def cmd_self_test() -> int:
         dummy_exe = tmp_dir / "kotojp-desktop.exe"
         dummy_exe.write_bytes(b"MZ" + b"\x00" * 62 + b"\x40\x00\x00\x00" + b"PE\0\0" + b"\x00" * 64)
         out_zip = tmp_dir / "KotoJP-windows-x64.zip"
-        entries = package_windows_zip(exe_path=dummy_exe, out_zip=out_zip, version="2.7.0")
+        entries = package_windows_zip(exe_path=dummy_exe, out_zip=out_zip, version=default_version())
         assert "KotoJP/KotoJP.exe" in entries
         assert "KotoJP/HuongDanSuDung.txt" in entries
         assert "KotoJP/LICENSE.txt" in entries
+        assert "KotoJP/open-lan-sync-firewall.ps1" not in entries
         print(f"[PASS] package-windows-zip self-test OK ({len(entries)} entries)")
     return 0
 
@@ -125,7 +131,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Create portable KotoJP Windows x64 ZIP package")
     parser.add_argument("--exe", type=Path, help="Path to compiled kotojp-desktop.exe / KotoJP.exe")
     parser.add_argument("--out", type=Path, help="Output .zip path")
-    parser.add_argument("--version", default="2.7.0", help="App SemVer string (without v prefix)")
+    parser.add_argument("--version", default=default_version(), help="App SemVer string (without v prefix)")
     parser.add_argument("--self-test", action="store_true", help="Run packaging self-test")
     args = parser.parse_args()
 

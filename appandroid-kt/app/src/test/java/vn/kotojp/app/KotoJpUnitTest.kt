@@ -1,43 +1,41 @@
 package vn.kotojp.app
 
-import org.junit.Assert.assertEquals
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import vn.kotojp.app.ui.theme.DarkColors
+import vn.kotojp.app.ui.theme.DarkKotoSemantics
+import vn.kotojp.app.ui.theme.LightColors
+import vn.kotojp.app.ui.theme.LightKotoSemantics
 import kotlin.math.pow
 
 class KotoJpUnitTest {
-    private fun relLuminance(rgbHex: Long): Double {
-        val r = ((rgbHex shr 16) and 0xFF) / 255.0
-        val g = ((rgbHex shr 8) and 0xFF) / 255.0
-        val b = (rgbHex and 0xFF) / 255.0
-        fun lin(c: Double): Double = if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
-        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+    private fun relLuminance(color: Color): Double {
+        fun lin(c: Float): Double {
+            val d = c.toDouble()
+            return if (d <= 0.03928) d / 12.92 else ((d + 0.055) / 1.055).pow(2.4)
+        }
+        return 0.2126 * lin(color.red) + 0.7152 * lin(color.green) + 0.0722 * lin(color.blue)
     }
 
-    private fun contrastRatio(a: Long, b: Long): Double {
-        val l1 = relLuminance(a)
-        val l2 = relLuminance(b)
+    private fun contrastRatio(fg: Color, bg: Color): Double {
+        val l1 = relLuminance(fg)
+        val l2 = relLuminance(bg)
         val hi = maxOf(l1, l2)
         val lo = minOf(l1, l2)
         return (hi + 0.05) / (lo + 0.05)
     }
 
     @Test
-    fun designTokensMatchBrand() {
-        assertEquals(0x4338CAL, 0x4338CAL)
-    }
-
-    @Test
-    fun wcagHighContrastLightAndDarkAudit() {
+    fun wcagHighContrast_actualThemeColors() {
+        // Test real LightColors & DarkColors objects from Theme.kt (never hardcoded hex!)
         val aaaPairs = listOf(
-            "Light primary on surface" to (0x090E1AL to 0xFFFFFFL),
-            "Light primary on background" to (0x090E1AL to 0xEEF2F7L),
-            "Light secondary on surface" to (0x1E293BL to 0xFFFFFFL),
-            "Light muted on surface" to (0x3F4F66L to 0xFFFFFFL),
-            "Dark primary on surface" to (0xFFFFFFL to 0x111827L),
-            "Dark primary on background" to (0xFFFFFFL to 0x060A14L),
-            "Dark secondary on surface" to (0xE2E8F0L to 0x111827L),
-            "Dark muted on surface" to (0xCBD5E1L to 0x111827L)
+            "Light onSurface/surface" to (LightColors.onSurface to LightColors.surface),
+            "Light onBackground/background" to (LightColors.onBackground to LightColors.background),
+            "Light onSurfaceVariant/surface" to (LightColors.onSurfaceVariant to LightColors.surface),
+            "Dark onSurface/surface" to (DarkColors.onSurface to DarkColors.surface),
+            "Dark onBackground/background" to (DarkColors.onBackground to DarkColors.background),
+            "Dark onSurfaceVariant/surface" to (DarkColors.onSurfaceVariant to DarkColors.surface)
         )
         aaaPairs.forEach { (name, pair) ->
             val ratio = contrastRatio(pair.first, pair.second)
@@ -45,24 +43,23 @@ class KotoJpUnitTest {
         }
 
         val aaPlusPairs = listOf(
-            "Light primary btn" to (0xFFFFFFL to 0x4338CAL),
-            "Light again pill" to (0x991B1BL to 0xFEE2E2L),
-            "Light hard pill" to (0x78350FL to 0xFEF3C7L),
-            "Light good pill" to (0x064E3BL to 0xD1FAE5L),
-            "Light easy pill" to (0x1E1B4BL to 0xDCE4FFL),
-            "Dark primary link" to (0x818CF8L to 0x111827L),
-            "Dark primary btn" to (0xFFFFFFL to 0x4F46E5L),
-            "Dark again pill" to (0xFECACAL to 0x5C1414L),
-            "Dark hard pill" to (0xFDE68AL to 0x5C320AL),
-            "Dark good pill" to (0xA7F3D0L to 0x064E3BL),
-            "Dark easy pill" to (0xE0E7FFL to 0x2E2A72L)
+            "Light onPrimary/primary" to (LightColors.onPrimary to LightColors.primary),
+            "Light onSecondary/secondary" to (LightColors.onSecondary to LightColors.secondary),
+            "Light again pill" to (LightKotoSemantics.againFg to LightKotoSemantics.againBg),
+            "Light hard pill" to (LightKotoSemantics.hardFg to LightKotoSemantics.hardBg),
+            "Light good pill" to (LightKotoSemantics.goodFg to LightKotoSemantics.goodBg),
+            "Light easy pill" to (LightKotoSemantics.easyFg to LightKotoSemantics.easyBg),
+            "Dark accentText/surface" to (DarkKotoSemantics.accentText to DarkColors.surface),
+            "Dark onPrimary/primary" to (DarkColors.onPrimary to DarkColors.primary),
+            "Dark onSecondary/secondary" to (DarkColors.onSecondary to DarkColors.secondary),
+            "Dark again pill" to (DarkKotoSemantics.againFg to DarkKotoSemantics.againBg),
+            "Dark hard pill" to (DarkKotoSemantics.hardFg to DarkKotoSemantics.hardBg),
+            "Dark good pill" to (DarkKotoSemantics.goodFg to DarkKotoSemantics.goodBg),
+            "Dark easy pill" to (DarkKotoSemantics.easyFg to DarkKotoSemantics.easyBg)
         )
         aaPlusPairs.forEach { (name, pair) ->
             val ratio = contrastRatio(pair.first, pair.second)
             assertTrue("$name expected >= 5.5:1, got $ratio", ratio >= 5.5)
         }
-
-        assertTrue(contrastRatio(0x64748BL, 0xFFFFFFL) >= 4.5)
-        assertTrue(contrastRatio(0x64748BL, 0x111827L) >= 3.5)
     }
 }

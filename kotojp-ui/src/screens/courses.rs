@@ -1,7 +1,7 @@
 use crate::app::KotoAppView;
 use crate::assets::{FONT_UI_FAMILY, icons};
 use crate::components::{ButtonVariant, koto_badge, koto_button, koto_card, koto_progress_bar};
-use crate::state::{AppTab, DictSubMode, PracticeSubMode};
+use crate::state::AppTab;
 use crate::theme::KotoTheme;
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, StatefulInteractiveElement, Styled, Window,
@@ -37,11 +37,28 @@ pub fn render_courses(
                 ),
                 theme.primary_soft,
                 theme.on_primary_soft,
-                Some(theme.primary),
+                None,
             )),
     );
 
     let lessons = app.state.lessons.clone();
+    if lessons.is_empty() {
+        return root
+            .child(
+                koto_card(theme).child(
+                    div()
+                        .py(px(28.0))
+                        .flex()
+                        .justify_center()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(14.0))
+                        .text_color(theme.text_muted)
+                        .child("Chưa có dữ liệu bài học."),
+                ),
+            )
+            .into_any_element();
+    }
+
     let cols = if content_w >= 860.0 {
         3
     } else if content_w >= 540.0 {
@@ -62,7 +79,7 @@ pub fn render_courses(
             let due_lbl = if l.due > 0 {
                 format!("Ôn thẻ ({})", l.due)
             } else {
-                format!("Ôn thẻ ({})", l.total)
+                "Ôn lại bài".to_string()
             };
             let lid = l.lesson;
 
@@ -85,7 +102,7 @@ pub fn render_courses(
                                 format!("Bài {}", l.lesson),
                                 theme.primary_soft,
                                 theme.on_primary_soft,
-                                Some(theme.primary),
+                                None,
                             ))
                             .child(
                                 div()
@@ -133,7 +150,8 @@ pub fn render_courses(
                                 .on_click(cx.listener(
                                     move |this, _, window, cx| {
                                         this.state.lesson_filter = lid;
-                                        this.state.dict_mode = DictSubMode::Vocab;
+                                        this.state.search_query.clear();
+                                        this.state.status_filter = 0;
                                         this.state.reload_vocab_search();
                                         this.state.active_tab = AppTab::Dictionary;
                                         this.sync_inputs_from_state(window, cx);
@@ -146,15 +164,17 @@ pub fn render_courses(
                                     ("lesson-review-cards", lid as usize),
                                     Some(icons::PLAY),
                                     due_lbl,
-                                    ButtonVariant::Primary,
+                                    if l.due > 0 {
+                                        ButtonVariant::Primary
+                                    } else {
+                                        ButtonVariant::Secondary
+                                    },
                                     32.0,
                                     theme,
                                 )
                                 .on_click(cx.listener(
                                     move |this, _, _, cx| {
-                                        this.state.start_flashcard_session(lid);
-                                        this.state.practice_mode = PracticeSubMode::Flashcard;
-                                        this.state.active_tab = AppTab::Practice;
+                                        this.state.start_lesson_practice_session(lid);
                                         cx.notify();
                                     },
                                 )),

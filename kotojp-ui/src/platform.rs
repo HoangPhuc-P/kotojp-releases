@@ -1,5 +1,4 @@
 use kotojp_core::KotoJpCore;
-use kotojp_core::models::SyncResult;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
@@ -25,13 +24,9 @@ pub struct UpdateAvailableInfo {
 #[derive(Clone, Debug)]
 pub enum PlatformEvent {
     OpenSpotlight,
-    ActivateWindow,
-    QuitApp,
     UpdateCheckDone(Result<UpdateAvailableInfo, String>),
     UpdateProgress(UpdateProgressInfo),
     UpdateInstallError(String),
-    LanSyncDone(Result<SyncResult, String>),
-    LanServerStarted(Result<String, String>),
 }
 
 /// Platform capabilities implemented natively by the host (Windows Desktop / Headless test).
@@ -46,7 +41,6 @@ pub trait PlatformBridge: Send + Sync {
     fn app_version(&self) -> String;
     fn trigger_check_update(&self);
     fn trigger_install_update(&self, core: Arc<KotoJpCore>);
-    fn trigger_lan_sync_peer(&self, core: Arc<KotoJpCore>, peer_addr: String);
     fn poll_events(&self) -> Vec<PlatformEvent>;
     /// Optional event-driven wakeup signal fired whenever a new `PlatformEvent` is queued.
     fn event_signal(&self) -> Option<async_channel::Receiver<()>> {
@@ -77,7 +71,7 @@ impl PlatformBridge for NoopPlatformBridge {
 
     fn app_version(&self) -> String {
         if self.version.is_empty() {
-            "2.7.0".to_string()
+            env!("CARGO_PKG_VERSION").to_string()
         } else {
             self.version.clone()
         }
@@ -85,7 +79,6 @@ impl PlatformBridge for NoopPlatformBridge {
 
     fn trigger_check_update(&self) {}
     fn trigger_install_update(&self, _core: Arc<KotoJpCore>) {}
-    fn trigger_lan_sync_peer(&self, _core: Arc<KotoJpCore>, _peer_addr: String) {}
 
     fn poll_events(&self) -> Vec<PlatformEvent> {
         Vec::new()
@@ -103,7 +96,6 @@ pub struct MockPlatformState {
     pub next_import_result: MockImportResultSlot,
     pub check_update_calls: Arc<Mutex<usize>>,
     pub install_update_calls: Arc<Mutex<usize>>,
-    pub lan_sync_calls: Arc<Mutex<Vec<String>>>,
     pub events: Arc<Mutex<VecDeque<PlatformEvent>>>,
 }
 
@@ -122,7 +114,6 @@ impl MockPlatformState {
             next_import_result: Arc::new(Mutex::new(Ok(None))),
             check_update_calls: Arc::new(Mutex::new(0)),
             install_update_calls: Arc::new(Mutex::new(0)),
-            lan_sync_calls: Arc::new(Mutex::new(Vec::new())),
             events: Arc::new(Mutex::new(VecDeque::new())),
         }
     }
@@ -146,7 +137,7 @@ pub struct MockPlatformBridge {
 impl MockPlatformBridge {
     pub fn new(state: MockPlatformState) -> Self {
         Self {
-            version: "2.7.0".into(),
+            version: env!("CARGO_PKG_VERSION").into(),
             state,
         }
     }
@@ -187,12 +178,6 @@ impl PlatformBridge for MockPlatformBridge {
     fn trigger_install_update(&self, _core: Arc<KotoJpCore>) {
         if let Ok(mut c) = self.state.install_update_calls.lock() {
             *c += 1;
-        }
-    }
-
-    fn trigger_lan_sync_peer(&self, _core: Arc<KotoJpCore>, peer_addr: String) {
-        if let Ok(mut calls) = self.state.lan_sync_calls.lock() {
-            calls.push(peer_addr);
         }
     }
 

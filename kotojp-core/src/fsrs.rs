@@ -10,13 +10,15 @@ const FSRS_FACTOR: f64 = 19.0 / 81.0;
 const FSRS_DECAY: f64 = -0.5;
 const REQUEST_RETENTION: f64 = 0.90;
 const MAX_INTERVAL_DAYS: i32 = 36500;
+/// Number of scheduled days before an actively reviewed card is automatically marked mastered.
+pub const MASTERED_INTERVAL_DAYS: i32 = 14;
 
-/// Compute retrievability R(t, S) in [0, 1].
-pub fn retrievability(elapsed_days: i32, stability: f64) -> f64 {
+/// Compute retrievability R(t, S) in [0, 1] using fractional elapsed days.
+pub fn retrievability(elapsed_days: f64, stability: f64) -> f64 {
     if stability <= 0.0 {
         return 0.0;
     }
-    let t = (elapsed_days.max(0)) as f64;
+    let t = elapsed_days.max(0.0);
     (1.0 + FSRS_FACTOR * t / stability).powf(FSRS_DECAY)
 }
 
@@ -40,8 +42,8 @@ fn next_difficulty(d: f64, rating: ReviewRating) -> f64 {
     let g = rating.grade_f64();
     let delta_d = -FSRS5_WEIGHTS[6] * (g - 3.0);
     let d_prime = d + delta_d * ((10.0 - d) / 9.0);
-    let d0_easy_good = init_difficulty(ReviewRating::Easy);
-    let reverted = FSRS5_WEIGHTS[7] * d0_easy_good + (1.0 - FSRS5_WEIGHTS[7]) * d_prime;
+    let d0_easy = init_difficulty(ReviewRating::Easy);
+    let reverted = FSRS5_WEIGHTS[7] * d0_easy + (1.0 - FSRS5_WEIGHTS[7]) * d_prime;
     reverted.clamp(1.0, 10.0)
 }
 
@@ -79,24 +81,31 @@ fn forget_stability(d: f64, s: f64, r: f64) -> f64 {
     s_forget.min(s).max(0.1)
 }
 
-/// Apply one FSRS v5 review at `now_sec` (Unix seconds) and return the updated `SrsCardRecord`.
-pub fn schedule_review(card: &SrsCardRecord, rating: ReviewRating, now_sec: i64) -> SrsCardRecord {
+/// Apply one FSRS v5 review at `now_sec` (Unix seconds) / `now_ms` (Unix ms)
+/// and return the updated `SrsCardRecord`.
+pub fn schedule_review(
+    card: &SrsCardRecord,
+    rating: ReviewRating,
+    now_sec: i64,
+    now_ms: i64,
+) -> SrsCardRecord {
     let mut next = card.clone();
     let state = CardState::from_i32(card.state);
 
-    let elapsed_days = if card.last_review > 0 && now_sec > card.last_review {
-        ((now_sec - card.last_review) / 86_400) as i32
+    let elapsed_days_f = if card.last_review > 0 && now_sec > card.last_review {
+        ((now_sec - card.last_review) as f64) / 86_400.0
     } else {
-        0
+        0.0
     };
+    let elapsed_days_i = elapsed_days_f.floor() as i32;
 
     let (new_stability, new_difficulty, new_state, scheduled_days, due_offset_sec) = match state {
         CardState::New => {
             let s = init_stability(rating);
             let d = init_difficulty(rating);
             match rating {
-                ReviewRating::Again => (s, d, CardState::Learning, 0, 60), // 1 min
-                ReviewRating::Hard => (s, d, CardState::Learning, 0, 600), // 10 min
+                ReviewRating::Again => (s, d, CardState::Learning, 0, 60),
+                ReviewRating::Hard => (s, d, CardState::Learning, 0, 600),
                 ReviewRating::Good => {
                     let days = next_interval(s).max(1);
                     (s, d, CardState::Review, days, days as i64 * 86_400)
@@ -108,16 +117,17 @@ pub fn schedule_review(card: &SrsCardRecord, rating: ReviewRating, now_sec: i64)
             }
         }
         CardState::Learning | CardState::Relearning => {
+            let prior_d = card.difficulty.clamp(1.0, 10.0);
             let s = if card.stability <= 0.0 {
                 init_stability(rating)
-            } else if elapsed_days == 0 {
+            } else if elapsed_days_f < 0.5 {
                 short_term_stability(card.stability, rating)
             } else {
-                let r = retrievability(elapsed_days, card.stability);
+                let r = retrievability(elapsed_days_f, card.stability);
                 if rating == ReviewRating::Again {
-                    forget_stability(card.difficulty.max(1.0), card.stability, r)
+                    forget_stability(prior_d, card.stability, r)
                 } else {
-                    recall_stability(card.difficulty.max(1.0), card.stability, r, rating)
+                    recall_stability(prior_d, card.stability, r, rating)
                 }
             };
             let d = if card.difficulty <= 0.0 {
@@ -136,24 +146,35 @@ pub fn schedule_review(card: &SrsCardRecord, rating: ReviewRating, now_sec: i64)
             }
         }
         CardState::Review => {
-            let r = retrievability(elapsed_days, card.stability.max(0.1));
-            let d = next_difficulty(card.difficulty.max(1.0), rating);
-            if rating == ReviewRating::Again {
-                let s = forget_stability(d, card.stability.max(0.1), r);
-                (s, d, CardState::Relearning, 0, 300) // 5 min relearn
+            let prior_s = card.stability.max(0.1);
+            let prior_d = if card.difficulty <= 0.0 {
+                5.0
             } else {
-                let s = if elapsed_days == 0 {
-                    short_term_stability(card.stability.max(0.1), rating)
+                card.difficulty.clamp(1.0, 10.0)
+            };
+            let r = retrievability(elapsed_days_f, prior_s);
+            let d = next_difficulty(prior_d, rating);
+            if rating == ReviewRating::Again {
+                // FSRS v5 uses pre-update difficulty `prior_d` for stability transitions.
+                let s = forget_stability(prior_d, prior_s, r);
+                (s, d, CardState::Relearning, 0, 300)
+            } else {
+                let s = if elapsed_days_f < 0.25 {
+                    short_term_stability(prior_s, rating)
                 } else {
-                    recall_stability(d, card.stability.max(0.1), r, rating)
+                    recall_stability(prior_d, prior_s, r, rating)
                 };
                 let mut days = next_interval(s);
                 if rating == ReviewRating::Hard {
-                    days = days.max(1);
+                    days = days.clamp(1, MAX_INTERVAL_DAYS);
                 } else if rating == ReviewRating::Good {
-                    days = days.max(card.scheduled_days + 1).min(MAX_INTERVAL_DAYS);
+                    days = days
+                        .max(card.scheduled_days.saturating_add(1))
+                        .min(MAX_INTERVAL_DAYS);
                 } else if rating == ReviewRating::Easy {
-                    days = days.max(card.scheduled_days + 2).min(MAX_INTERVAL_DAYS);
+                    days = days
+                        .max(card.scheduled_days.saturating_add(2))
+                        .min(MAX_INTERVAL_DAYS);
                 }
                 (s, d, CardState::Review, days, days as i64 * 86_400)
             }
@@ -163,16 +184,16 @@ pub fn schedule_review(card: &SrsCardRecord, rating: ReviewRating, now_sec: i64)
     next.state = new_state as i32;
     next.stability = new_stability;
     next.difficulty = new_difficulty;
-    next.elapsed_days = elapsed_days;
+    next.elapsed_days = elapsed_days_i;
     next.scheduled_days = scheduled_days;
-    next.reps = card.reps + 1;
+    next.reps = card.reps.saturating_add(1);
     if rating == ReviewRating::Again && state == CardState::Review {
-        next.lapses = card.lapses + 1;
+        next.lapses = card.lapses.saturating_add(1);
     }
     next.last_review = now_sec;
-    next.due_at = now_sec + due_offset_sec;
-    next.is_mastered = new_state == CardState::Review && scheduled_days >= 1;
-    next.updated_at = now_sec * 1000;
+    next.due_at = now_sec.saturating_add(due_offset_sec);
+    next.is_mastered = new_state == CardState::Review && scheduled_days >= MASTERED_INTERVAL_DAYS;
+    next.updated_at = now_ms;
     next
 }
 
@@ -188,7 +209,8 @@ pub fn format_interval_vi(due_offset_sec: i64) -> String {
         if days >= 365 {
             format!("{:.1} năm", days as f64 / 365.0)
         } else if days >= 30 {
-            format!("{} tháng", days / 30)
+            let months = ((days as f64) / 30.0).round().max(1.0) as i32;
+            format!("{} tháng", months)
         } else {
             format!("{} ngày", days)
         }
@@ -196,10 +218,11 @@ pub fn format_interval_vi(due_offset_sec: i64) -> String {
 }
 
 pub fn preview_schedule(card: &SrsCardRecord, now_sec: i64) -> SchedulePreview {
-    let a = schedule_review(card, ReviewRating::Again, now_sec);
-    let h = schedule_review(card, ReviewRating::Hard, now_sec);
-    let g = schedule_review(card, ReviewRating::Good, now_sec);
-    let e = schedule_review(card, ReviewRating::Easy, now_sec);
+    let now_ms = now_sec.saturating_mul(1000);
+    let a = schedule_review(card, ReviewRating::Again, now_sec, now_ms);
+    let h = schedule_review(card, ReviewRating::Hard, now_sec, now_ms);
+    let g = schedule_review(card, ReviewRating::Good, now_sec, now_ms);
+    let e = schedule_review(card, ReviewRating::Easy, now_sec, now_ms);
 
     SchedulePreview {
         again_label: format_interval_vi(a.due_at - now_sec),

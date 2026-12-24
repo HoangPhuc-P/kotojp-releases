@@ -10,6 +10,36 @@ use kotojp_ui::platform::PlatformEvent;
 use kotojp_ui::{KotoAssets, register_fonts};
 use std::sync::mpsc;
 
+#[cfg(target_os = "windows")]
+fn show_startup_error(title: &str, message: &str) {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn MessageBoxW(
+            hwnd: *mut std::ffi::c_void,
+            text: *const u16,
+            caption: *const u16,
+            utype: u32,
+        ) -> i32;
+    }
+    let wide_t: Vec<u16> = std::ffi::OsStr::new(title)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let wide_m: Vec<u16> = std::ffi::OsStr::new(message)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    unsafe {
+        MessageBoxW(std::ptr::null_mut(), wide_m.as_ptr(), wide_t.as_ptr(), 0x10);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn show_startup_error(title: &str, message: &str) {
+    eprintln!("{title}: {message}");
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--self-test") {
@@ -39,7 +69,20 @@ fn main() {
 
     updater::cleanup_old_update_artifacts();
     let data_dir = resolve_data_dir();
-    let core = init_core(&data_dir).expect("Failed to initialize KotoJP Core");
+    let core = match init_core(&data_dir) {
+        Ok(c) => c,
+        Err(err) => {
+            show_startup_error(
+                "KotoJP — Lỗi khởi động",
+                &format!(
+                    "Không thể khởi tạo dữ liệu học tập tại:\n{}\n\nChi tiết: {}",
+                    data_dir.display(),
+                    err
+                ),
+            );
+            std::process::exit(1);
+        }
+    };
 
     application()
         .with_assets(KotoAssets)
@@ -51,16 +94,15 @@ fn main() {
             let (ev_tx, ev_rx) = mpsc::channel::<PlatformEvent>();
             let bridge = WindowsPlatformBridge::new(ev_tx, ev_rx);
             let shutdown_handle = bridge.shutdown_handle();
-            let core_quit = core.clone();
+            updater::register_shutdown_hook(shutdown_handle.clone());
 
             cx.on_app_quit(move |_| {
-                let _ = core_quit.stop_lan_sync_server();
                 shutdown_handle.shutdown();
                 async {}
             })
             .detach();
 
-            let bounds = Bounds::centered(None, size(px(1260.0), px(820.0)), cx);
+            let bounds = Bounds::centered(None, size(px(1240.0), px(800.0)), cx);
             let mut titlebar = TitleBar::title_bar_options();
             titlebar.title = Some("KotoJP".into());
 

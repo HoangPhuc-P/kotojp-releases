@@ -12,34 +12,23 @@ pub mod icons {
     pub const STAR: &str = "icons/star.svg";
     pub const STAR_FILLED: &str = "icons/star-filled.svg";
     pub const SHUFFLE: &str = "icons/shuffle.svg";
-    pub const FLIP: &str = "icons/flip.svg";
-    pub const PEN: &str = "icons/pen.svg";
     pub const SYNC: &str = "icons/sync.svg";
     pub const SUN: &str = "icons/sun.svg";
     pub const MOON: &str = "icons/moon.svg";
     pub const CHECK: &str = "icons/check.svg";
-    pub const COPY: &str = "icons/copy.svg";
     pub const DOWNLOAD: &str = "icons/download.svg";
     pub const UPLOAD: &str = "icons/upload.svg";
     pub const FLAME: &str = "icons/flame.svg";
-    pub const KEYBOARD: &str = "icons/keyboard.svg";
     pub const PLAY: &str = "icons/play.svg";
-    pub const COMPARE: &str = "icons/compare.svg";
     pub const CLOSE: &str = "icons/close.svg";
-    pub const CHEVRON_LEFT: &str = "icons/chevron-left.svg";
     pub const CHEVRON_RIGHT: &str = "icons/chevron-right.svg";
     pub const SPARKLES: &str = "icons/sparkles.svg";
-    pub const HELP: &str = "icons/help.svg";
     pub const TARGET: &str = "icons/target.svg";
-    pub const TRASH: &str = "icons/trash.svg";
-    pub const SLIDERS: &str = "icons/sliders.svg";
-    pub const QR: &str = "icons/qr.svg";
     pub const APP_MARK: &str = "icons/app-mark.svg";
 }
 
 const SVG_SPEAKER_SLOW: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>"#;
 const SVG_SPARKLES: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/><path d="M5 3v4M3 5h4M19 17v4M17 19h4"/></svg>"#;
-const SVG_HELP: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>"#;
 const SVG_TARGET: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>"#;
 
 // Icons expected by gpui-component TitleBar & Input clear button
@@ -60,28 +49,18 @@ const ASSET_PATHS: &[&str] = &[
     icons::STAR,
     icons::STAR_FILLED,
     icons::SHUFFLE,
-    icons::FLIP,
-    icons::PEN,
     icons::SYNC,
     icons::SUN,
     icons::MOON,
     icons::CHECK,
-    icons::COPY,
     icons::DOWNLOAD,
     icons::UPLOAD,
     icons::FLAME,
-    icons::KEYBOARD,
     icons::PLAY,
-    icons::COMPARE,
     icons::CLOSE,
-    icons::CHEVRON_LEFT,
     icons::CHEVRON_RIGHT,
     icons::SPARKLES,
-    icons::HELP,
     icons::TARGET,
-    icons::TRASH,
-    icons::SLIDERS,
-    icons::QR,
     icons::APP_MARK,
     "icons/window-minimize.svg",
     "icons/window-maximize.svg",
@@ -107,34 +86,22 @@ impl AssetSource for KotoAssets {
             icons::STAR => Some(include_bytes!("../../shared-design/icons/star.svg")),
             icons::STAR_FILLED => Some(include_bytes!("../../shared-design/icons/star-filled.svg")),
             icons::SHUFFLE => Some(include_bytes!("../../shared-design/icons/shuffle.svg")),
-            icons::FLIP => Some(include_bytes!("../../shared-design/icons/flip.svg")),
-            icons::PEN => Some(include_bytes!("../../shared-design/icons/pen.svg")),
             icons::SYNC => Some(include_bytes!("../../shared-design/icons/sync.svg")),
             icons::SUN => Some(include_bytes!("../../shared-design/icons/sun.svg")),
             icons::MOON => Some(include_bytes!("../../shared-design/icons/moon.svg")),
             icons::CHECK => Some(include_bytes!("../../shared-design/icons/check.svg")),
-            icons::COPY => Some(include_bytes!("../../shared-design/icons/copy.svg")),
             icons::DOWNLOAD => Some(include_bytes!("../../shared-design/icons/download.svg")),
             icons::UPLOAD => Some(include_bytes!("../../shared-design/icons/upload.svg")),
             icons::FLAME => Some(include_bytes!("../../shared-design/icons/flame.svg")),
-            icons::KEYBOARD => Some(include_bytes!("../../shared-design/icons/keyboard.svg")),
             icons::PLAY => Some(include_bytes!("../../shared-design/icons/play.svg")),
-            icons::COMPARE => Some(include_bytes!("../../shared-design/icons/compare.svg")),
             icons::CLOSE | "icons/x.svg" => {
                 Some(include_bytes!("../../shared-design/icons/close.svg"))
-            }
-            icons::CHEVRON_LEFT => {
-                Some(include_bytes!("../../shared-design/icons/chevron-left.svg"))
             }
             icons::CHEVRON_RIGHT => Some(include_bytes!(
                 "../../shared-design/icons/chevron-right.svg"
             )),
             icons::SPARKLES => Some(SVG_SPARKLES),
-            icons::HELP => Some(SVG_HELP),
             icons::TARGET => Some(SVG_TARGET),
-            icons::TRASH => Some(include_bytes!("../../shared-design/icons/trash.svg")),
-            icons::SLIDERS => Some(include_bytes!("../../shared-design/icons/sliders.svg")),
-            icons::QR => Some(include_bytes!("../../shared-design/icons/qr.svg")),
             icons::APP_MARK => Some(include_bytes!("../../shared-design/app-icon.svg")),
             "icons/window-minimize.svg" => Some(SVG_WINDOW_MINIMIZE),
             "icons/window-maximize.svg" => Some(SVG_WINDOW_MAXIMIZE),

@@ -2,38 +2,36 @@ use thiserror::Error;
 
 #[derive(Debug, Error, uniffi::Error)]
 pub enum KotoJpError {
-    #[error("Database error: {msg}")]
+    #[error("{msg}")]
     Database { msg: String },
-    #[error("JSON parse error: {msg}")]
+    #[error("{msg}")]
     Json { msg: String },
-    #[error("IO error: {msg}")]
+    #[error("{msg}")]
     Io { msg: String },
-    #[error("Sync error: {msg}")]
-    Sync { msg: String },
-    #[error("Invalid input: {msg}")]
+    #[error("{msg}")]
     InvalidInput { msg: String },
 }
 
 impl From<rusqlite::Error> for KotoJpError {
-    fn from(err: rusqlite::Error) -> Self {
+    fn from(_err: rusqlite::Error) -> Self {
         Self::Database {
-            msg: err.to_string(),
+            msg: "Không thể truy cập dữ liệu học tập. Vui lòng thử lại.".into(),
         }
     }
 }
 
 impl From<serde_json::Error> for KotoJpError {
-    fn from(err: serde_json::Error) -> Self {
+    fn from(_err: serde_json::Error) -> Self {
         Self::Json {
-            msg: err.to_string(),
+            msg: "Định dạng dữ liệu JSON không hợp lệ.".into(),
         }
     }
 }
 
 impl From<std::io::Error> for KotoJpError {
-    fn from(err: std::io::Error) -> Self {
+    fn from(_err: std::io::Error) -> Self {
         Self::Io {
-            msg: err.to_string(),
+            msg: "Không thể đọc hoặc ghi tệp dữ liệu.".into(),
         }
     }
 }

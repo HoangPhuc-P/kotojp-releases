@@ -2,9 +2,8 @@ use crate::platform::{PlatformBridge, PlatformEvent};
 use crate::theme::ThemeMode;
 use kotojp_core::KotoJpCore;
 use kotojp_core::models::{
-    AssistantReply, ConfusablePair, ConjugationItem, DashboardStats, HandwritingCandidate,
-    KanjiEntry, LessonSummary, PitchMora, QuizQuestion, ReviewRating, RubySegment, SchedulePreview,
-    StrokePoint, VocabEntry,
+    DashboardStats, LessonSummary, QuizQuestion, ReviewRating, RubySegment, SchedulePreview,
+    VocabEntry,
 };
 use rand::seq::SliceRandom;
 use rand::thread_rng;
@@ -41,24 +40,9 @@ impl AppTab {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DictSubMode {
-    Vocab,
-    Confusables,
-    Assistant,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PracticeSubMode {
     Flashcard,
     Quiz,
-    Typing,
-    Writing,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CourseSubTab {
-    Lessons,
-    Kanji,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,7 +75,7 @@ pub struct UpdateUiState {
 impl Default for UpdateUiState {
     fn default() -> Self {
         Self {
-            current_version: "2.6.0".into(),
+            current_version: env!("CARGO_PKG_VERSION").into(),
             phase: UpdatePhase::Idle,
             latest_version: String::new(),
             size_bytes: 0,
@@ -109,8 +93,6 @@ impl Default for UpdateUiState {
 pub struct VocabDetailCache {
     pub vocab_id: String,
     pub rubies: Vec<RubySegment>,
-    pub pitch: Vec<PitchMora>,
-    pub conjugations: Vec<ConjugationItem>,
 }
 
 pub struct KotoUiState {
@@ -124,8 +106,7 @@ pub struct KotoUiState {
     pub stats: DashboardStats,
     pub lessons: Vec<LessonSummary>,
 
-    // Dictionary tab
-    pub dict_mode: DictSubMode,
+    // Dictionary tab (all 807 words supported)
     pub search_query: String,
     pub lesson_filter: i32,
     pub lesson_picker_open: bool,
@@ -133,70 +114,39 @@ pub struct KotoUiState {
     pub vocab_results: Vec<VocabEntry>,
     pub selected_vocab: Option<VocabEntry>,
     pub detail_cache: Option<VocabDetailCache>,
-    pub show_conjugation_table: bool,
-    pub show_pitch_help: bool,
-
-    pub pair_query: String,
-    pub pairs: Vec<ConfusablePair>,
-
-    pub assist_query: String,
-    pub assist_reply: Option<AssistantReply>,
 
     // Practice tab
     pub practice_mode: PracticeSubMode,
     pub fc_lesson_filter: i32,
+    pub fc_lesson_picker_open: bool,
     pub fc_queue: Vec<VocabEntry>,
     pub fc_index: usize,
     pub fc_flipped: bool,
+    pub fc_card_shown_at: Instant,
     pub fc_preview: Option<SchedulePreview>,
     pub fc_session_correct: usize,
     pub fc_session_total: usize,
 
     pub quiz_mode: String, // "meaning" | "reading" | "listening" | "fill_blank"
+    pub quiz_lesson_filter: i32,
+    pub quiz_lesson_picker_open: bool,
     pub quiz_questions: Vec<QuizQuestion>,
     pub quiz_index: usize,
     pub quiz_score: usize,
     pub quiz_chosen_idx: Option<usize>,
 
-    pub typing_queue: Vec<VocabEntry>,
-    pub typing_index: usize,
-    pub typing_input: String,
-    pub typing_kana_preview: String,
-    pub typing_matched: bool,
-    pub typing_show_hint: bool,
-
-    pub writing_kanji_list: Vec<KanjiEntry>,
-    pub writing_index: usize,
-    pub writing_stroke_idx: usize,
-    pub writing_strokes: Vec<Vec<StrokePoint>>,
-    pub writing_last_score: Option<f32>,
-    pub writing_anim_started: Option<Instant>,
-
-    // Courses tab
-    pub course_subtab: CourseSubTab,
-    pub kanji_query: String,
-    pub kanji_list: Vec<KanjiEntry>,
-    pub selected_kanji: Option<KanjiEntry>,
-    pub selected_kanji_vocabs: Vec<VocabEntry>,
-
-    // Stats, Sync, Backup, Update
+    // Stats, Backup & Update
     pub leeches: Vec<VocabEntry>,
-    pub sync_server_addr: Option<String>,
-    pub peer_addr_input: String,
-    pub sync_status: String,
-    pub sync_busy: bool,
     pub backup_status: String,
+    pub backup_is_error: bool,
     pub update: UpdateUiState,
 
-    // Overlays
+    // Spotlight overlay
     pub spotlight_open: bool,
     pub spotlight_just_opened: bool,
     pub spotlight_query: String,
     pub spotlight_results: Vec<VocabEntry>,
-
-    pub hw_open: bool,
-    pub hw_strokes: Vec<Vec<StrokePoint>>,
-    pub hw_candidates: Vec<HandwritingCandidate>,
+    pub spotlight_selected_idx: usize,
 }
 
 impl KotoUiState {
@@ -234,15 +184,8 @@ impl KotoUiState {
             .map(|v| v != "false")
             .unwrap_or(true);
 
-        let saved_peer = core
-            .get_setting("last_peer_addr".into())
-            .ok()
-            .flatten()
-            .unwrap_or_default();
-
         let stats = core.get_dashboard_stats().unwrap_or(DashboardStats {
             total_vocab: 0,
-            total_kanji: 0,
             total_lessons: 0,
             due_count: 0,
             new_count: 0,
@@ -257,14 +200,10 @@ impl KotoUiState {
 
         let lessons = core.get_lesson_summaries().unwrap_or_default();
         let vocab_results = core
-            .search_vocab(String::new(), -1, 0, 120)
+            .search_vocab(String::new(), -1, 0, 1000)
             .unwrap_or_default();
         let selected_vocab = vocab_results.first().cloned();
-        let pairs = core
-            .list_confusable_pairs(String::new())
-            .unwrap_or_default();
-        let kanji_list = core.list_kanji(String::new(), -1, 400).unwrap_or_default();
-        let leeches = core.get_leech_words(20).unwrap_or_default();
+        let leeches = core.get_leech_words(30).unwrap_or_default();
 
         let mut st = Self {
             core,
@@ -275,7 +214,6 @@ impl KotoUiState {
             show_romaji,
             stats,
             lessons,
-            dict_mode: DictSubMode::Vocab,
             search_query: String::new(),
             lesson_filter: -1,
             lesson_picker_open: false,
@@ -283,48 +221,26 @@ impl KotoUiState {
             vocab_results,
             selected_vocab,
             detail_cache: None,
-            show_conjugation_table: false,
-            show_pitch_help: false,
-            pair_query: String::new(),
-            pairs,
-            assist_query: String::new(),
-            assist_reply: None,
             practice_mode: PracticeSubMode::Flashcard,
             fc_lesson_filter: -1,
+            fc_lesson_picker_open: false,
             fc_queue: vec![],
             fc_index: 0,
             fc_flipped: false,
+            fc_card_shown_at: Instant::now(),
             fc_preview: None,
             fc_session_correct: 0,
             fc_session_total: 0,
             quiz_mode: "meaning".into(),
+            quiz_lesson_filter: -1,
+            quiz_lesson_picker_open: false,
             quiz_questions: vec![],
             quiz_index: 0,
             quiz_score: 0,
             quiz_chosen_idx: None,
-            typing_queue: vec![],
-            typing_index: 0,
-            typing_input: String::new(),
-            typing_kana_preview: String::new(),
-            typing_matched: false,
-            typing_show_hint: false,
-            writing_kanji_list: kanji_list.clone(),
-            writing_index: 0,
-            writing_stroke_idx: 0,
-            writing_strokes: vec![],
-            writing_last_score: None,
-            writing_anim_started: None,
-            course_subtab: CourseSubTab::Lessons,
-            kanji_query: String::new(),
-            kanji_list,
-            selected_kanji: None,
-            selected_kanji_vocabs: vec![],
             leeches,
-            sync_server_addr: None,
-            peer_addr_input: saved_peer,
-            sync_status: String::new(),
-            sync_busy: false,
             backup_status: String::new(),
+            backup_is_error: false,
             update: UpdateUiState {
                 current_version: app_version,
                 ..Default::default()
@@ -333,15 +249,12 @@ impl KotoUiState {
             spotlight_just_opened: false,
             spotlight_query: String::new(),
             spotlight_results: vec![],
-            hw_open: false,
-            hw_strokes: vec![],
-            hw_candidates: vec![],
+            spotlight_selected_idx: 0,
         };
 
         st.rebuild_detail_cache();
         st.start_flashcard_session(-1);
-        st.start_quiz_session("meaning");
-        st.start_typing_session();
+        st.start_quiz_session("meaning", None);
         st
     }
 
@@ -384,9 +297,25 @@ impl KotoUiState {
         if let Ok(l) = self.core.get_lesson_summaries() {
             self.lessons = l;
         }
-        if let Ok(lw) = self.core.get_leech_words(20) {
+        if let Ok(lw) = self.core.get_leech_words(30) {
             self.leeches = lw;
         }
+    }
+
+    /// Smart lesson suggestions: prioritize lessons with due cards, then partially mastered, then order.
+    pub fn suggested_lessons(&self, count: usize) -> Vec<LessonSummary> {
+        let mut sorted = self.lessons.clone();
+        sorted.sort_by(|a, b| {
+            let a_incomplete = a.mastered < a.total;
+            let b_incomplete = b.mastered < b.total;
+            b.due
+                .cmp(&a.due)
+                .then_with(|| b_incomplete.cmp(&a_incomplete))
+                .then_with(|| b.mastered.cmp(&a.mastered))
+                .then_with(|| a.lesson.cmp(&b.lesson))
+        });
+        sorted.truncate(count);
+        sorted
     }
 
     pub fn reload_vocab_search(&mut self) {
@@ -394,7 +323,7 @@ impl KotoUiState {
             self.search_query.clone(),
             self.lesson_filter,
             self.status_filter,
-            150,
+            1000,
         ) {
             self.vocab_results = res;
             if let Some(cur) = &self.selected_vocab {
@@ -410,10 +339,26 @@ impl KotoUiState {
         }
     }
 
+    pub fn reset_dict_filters(&mut self) {
+        self.search_query.clear();
+        self.lesson_filter = -1;
+        self.status_filter = 0;
+        self.lesson_picker_open = false;
+        self.reload_vocab_search();
+    }
+
     pub fn select_vocab(&mut self, vocab: VocabEntry) {
         self.selected_vocab = Some(vocab);
-        self.show_conjugation_table = false;
         self.rebuild_detail_cache();
+    }
+
+    pub fn open_vocab_in_dictionary(&mut self, vocab: VocabEntry) {
+        self.search_query.clear();
+        self.lesson_filter = -1;
+        self.status_filter = 0;
+        self.reload_vocab_search();
+        self.select_vocab(vocab);
+        self.active_tab = AppTab::Dictionary;
     }
 
     pub fn toggle_selected_favorite(&mut self) {
@@ -438,43 +383,48 @@ impl KotoUiState {
             return;
         };
         let rubies = kotojp_core::parse_furigana(v.kanji.clone(), v.hiragana.clone());
-        let pitch = kotojp_core::compute_pitch_accent(v.hiragana.clone(), v.pitch_accent.clone());
-        let conjugations =
-            kotojp_core::conjugate_word(v.kanji.clone(), v.hiragana.clone(), v.word_type.clone());
         self.detail_cache = Some(VocabDetailCache {
             vocab_id: v.id.clone(),
             rubies,
-            pitch,
-            conjugations,
         });
-    }
-
-    pub fn set_pair_query(&mut self, q: String) {
-        self.pair_query = q;
-        self.pairs = self
-            .core
-            .list_confusable_pairs(self.pair_query.clone())
-            .unwrap_or_default();
-    }
-
-    pub fn run_assistant(&mut self, query: &str) {
-        self.assist_query = query.to_string();
-        if let Ok(rep) = self.core.ask_offline_assistant(self.assist_query.clone()) {
-            self.assist_reply = Some(rep);
-        }
     }
 
     pub fn start_flashcard_session(&mut self, lesson_filter: i32) {
         self.fc_lesson_filter = lesson_filter;
+        self.fc_lesson_picker_open = false;
         self.fc_queue = self
             .core
             .get_due_cards(lesson_filter, 20, 40)
             .unwrap_or_default();
         self.fc_index = 0;
         self.fc_flipped = false;
+        self.fc_card_shown_at = Instant::now();
         self.fc_session_correct = 0;
         self.fc_session_total = 0;
         self.refresh_fc_preview();
+    }
+
+    /// Starts a flashcard session for a specific lesson, falling back to free practice cards
+    /// when `due == 0` so clicking "Ôn lại bài" never opens an empty queue.
+    pub fn start_lesson_practice_session(&mut self, lesson: i32) {
+        self.fc_lesson_filter = lesson;
+        self.fc_lesson_picker_open = false;
+        let due = self.core.get_due_cards(lesson, 20, 40).unwrap_or_default();
+        self.fc_queue = if due.is_empty() {
+            self.core
+                .get_lesson_practice_cards(lesson, 40)
+                .unwrap_or_default()
+        } else {
+            due
+        };
+        self.fc_index = 0;
+        self.fc_flipped = false;
+        self.fc_card_shown_at = Instant::now();
+        self.fc_session_correct = 0;
+        self.fc_session_total = 0;
+        self.refresh_fc_preview();
+        self.practice_mode = PracticeSubMode::Flashcard;
+        self.active_tab = AppTab::Practice;
     }
 
     pub fn start_leech_flashcard_session(&mut self) {
@@ -482,9 +432,11 @@ impl KotoUiState {
             self.start_flashcard_session(-1);
         } else {
             self.fc_lesson_filter = -1;
+            self.fc_lesson_picker_open = false;
             self.fc_queue = self.leeches.clone();
             self.fc_index = 0;
             self.fc_flipped = false;
+            self.fc_card_shown_at = Instant::now();
             self.fc_session_correct = 0;
             self.fc_session_total = 0;
             self.refresh_fc_preview();
@@ -514,6 +466,7 @@ impl KotoUiState {
         if self.fc_index < self.fc_queue.len() {
             self.fc_queue[self.fc_index..].shuffle(&mut thread_rng());
             self.fc_flipped = false;
+            self.fc_card_shown_at = Instant::now();
             self.refresh_fc_preview();
         }
     }
@@ -531,13 +484,15 @@ impl KotoUiState {
         let Some(card) = self.fc_queue.get(self.fc_index).cloned() else {
             return;
         };
-        let _ = self.core.submit_review(card.id, rating, 2500);
+        let duration_ms = self.fc_card_shown_at.elapsed().as_millis().min(120_000) as i64;
+        let _ = self.core.submit_review(card.id, rating, duration_ms);
         self.fc_session_total += 1;
         if rating != ReviewRating::Again {
             self.fc_session_correct += 1;
         }
         self.fc_index += 1;
         self.fc_flipped = false;
+        self.fc_card_shown_at = Instant::now();
         self.refresh_fc_preview();
         self.refresh_stats();
     }
@@ -549,15 +504,22 @@ impl KotoUiState {
             .and_then(|c| self.core.preview_card_schedule(c.id.clone()).ok());
     }
 
-    pub fn start_quiz_session(&mut self, mode: &str) {
+    pub fn start_quiz_session(&mut self, mode: &str, platform: Option<&dyn PlatformBridge>) {
         self.quiz_mode = mode.to_string();
+        self.quiz_lesson_picker_open = false;
         self.quiz_questions = self
             .core
-            .generate_quiz(-1, mode.to_string(), 10)
+            .generate_quiz(self.quiz_lesson_filter, mode.to_string(), 10)
             .unwrap_or_default();
         self.quiz_index = 0;
         self.quiz_score = 0;
         self.quiz_chosen_idx = None;
+        if mode == "listening"
+            && let Some(p) = platform
+            && let Some(first) = self.quiz_questions.first()
+        {
+            p.speak_japanese(&first.prompt, 1.0);
+        }
     }
 
     pub fn answer_quiz(&mut self, idx: usize) {
@@ -574,225 +536,72 @@ impl KotoUiState {
         }
     }
 
-    pub fn next_quiz_question(&mut self) {
+    pub fn next_quiz_question(&mut self, platform: Option<&dyn PlatformBridge>) {
         if self.quiz_index < self.quiz_questions.len() {
             self.quiz_index += 1;
             self.quiz_chosen_idx = None;
-        }
-    }
-
-    pub fn start_typing_session(&mut self) {
-        let mut items = self
-            .core
-            .search_vocab(String::new(), -1, 0, 30)
-            .unwrap_or_default();
-        items.shuffle(&mut thread_rng());
-        self.typing_queue = items;
-        self.typing_index = 0;
-        self.typing_input.clear();
-        self.typing_kana_preview.clear();
-        self.typing_matched = false;
-        self.typing_show_hint = false;
-    }
-
-    pub fn update_typing_input(&mut self, text: String, platform: &dyn PlatformBridge) {
-        self.typing_input = text;
-        let kana = kotojp_core::romaji_to_kana(self.typing_input.clone(), false);
-        self.typing_kana_preview = kana.clone();
-        if let Some(v) = self.typing_queue.get(self.typing_index) {
-            let expected = v.hiragana.split('/').next().unwrap_or("").trim();
-            if !expected.is_empty() && kana == expected && !self.typing_matched {
-                self.typing_matched = true;
-                platform.speak_japanese(expected, 1.0);
-            }
-        }
-    }
-
-    pub fn next_typing_word(&mut self) {
-        if !self.typing_queue.is_empty() {
-            self.typing_index = (self.typing_index + 1) % self.typing_queue.len();
-        }
-        self.typing_input.clear();
-        self.typing_kana_preview.clear();
-        self.typing_matched = false;
-        self.typing_show_hint = false;
-    }
-
-    pub fn submit_writing_stroke(&mut self, stroke: Vec<StrokePoint>) {
-        if stroke.len() < 2 {
-            return;
-        }
-        self.writing_strokes.push(stroke);
-        if let Some(k) = self.writing_kanji_list.get(self.writing_index) {
-            if let Some(ref_svg) = k.strokes_svg.get(self.writing_stroke_idx)
-                && let Some(last_s) = self.writing_strokes.last()
+            if self.quiz_mode == "listening"
+                && let Some(p) = platform
+                && let Some(q) = self.quiz_questions.get(self.quiz_index)
             {
-                let sc = kotojp_core::score_kanji_stroke(last_s.clone(), ref_svg.clone(), 109.0);
-                self.writing_last_score = Some(sc);
-            }
-            if self.writing_stroke_idx + 1 < k.strokes_svg.len() {
-                self.writing_stroke_idx += 1;
+                p.speak_japanese(&q.prompt, 1.0);
             }
         }
-    }
-
-    pub fn clear_writing(&mut self) {
-        self.writing_strokes.clear();
-        self.writing_stroke_idx = 0;
-        self.writing_last_score = None;
-    }
-
-    pub fn next_writing_stroke(&mut self) {
-        let total = self
-            .writing_kanji_list
-            .get(self.writing_index)
-            .map(|k| k.strokes_svg.len().max(1))
-            .unwrap_or(1);
-        self.writing_stroke_idx = (self.writing_stroke_idx + 1) % total;
-    }
-
-    pub fn next_writing_kanji(&mut self) {
-        if !self.writing_kanji_list.is_empty() {
-            self.writing_index = (self.writing_index + 1) % self.writing_kanji_list.len();
-        }
-        self.writing_stroke_idx = 0;
-        self.writing_strokes.clear();
-        self.writing_last_score = None;
-        self.writing_anim_started = None;
-    }
-
-    pub fn writing_anim_progress(&mut self) -> Option<f32> {
-        let t0 = self.writing_anim_started?;
-        let elapsed = t0.elapsed().as_secs_f32();
-        if elapsed >= 0.85 {
-            self.writing_anim_started = None;
-            None
-        } else {
-            Some((elapsed / 0.85).clamp(0.0, 1.0))
-        }
-    }
-
-    pub fn jump_to_kanji_writing(&mut self, kanji_char: &str) {
-        if let Some(pos) = self
-            .writing_kanji_list
-            .iter()
-            .position(|k| k.kanji == kanji_char)
-        {
-            self.writing_index = pos;
-        } else if let Ok(Some(entry)) = self.core.get_kanji(kanji_char.to_string()) {
-            self.writing_kanji_list.insert(0, entry);
-            self.writing_index = 0;
-        }
-        self.writing_stroke_idx = 0;
-        self.writing_strokes.clear();
-        self.writing_last_score = None;
-        self.writing_anim_started = None;
-        self.practice_mode = PracticeSubMode::Writing;
-        self.active_tab = AppTab::Practice;
-    }
-
-    pub fn filter_kanji(&mut self, q: String) {
-        self.kanji_query = q;
-        if let Ok(list) = self.core.list_kanji(self.kanji_query.clone(), -1, 400) {
-            self.kanji_list = list;
-        }
-    }
-
-    pub fn open_kanji_detail(&mut self, entry: KanjiEntry) {
-        let vocabs = self
-            .core
-            .get_vocab_by_kanji(entry.kanji.clone(), 12)
-            .unwrap_or_default();
-        self.selected_kanji = Some(entry);
-        self.selected_kanji_vocabs = vocabs;
     }
 
     pub fn open_spotlight(&mut self) {
         self.spotlight_open = true;
         self.spotlight_just_opened = true;
+        self.spotlight_selected_idx = 0;
         self.spotlight_query.clear();
         self.spotlight_results = self
             .core
-            .search_vocab(String::new(), -1, 0, 10)
+            .search_vocab(String::new(), -1, 0, 12)
             .unwrap_or_default();
     }
 
     pub fn update_spotlight_query(&mut self, q: String) {
         self.spotlight_query = q;
+        self.spotlight_selected_idx = 0;
         self.spotlight_results = self
             .core
             .search_vocab(self.spotlight_query.clone(), -1, 0, 12)
             .unwrap_or_default();
     }
 
+    pub fn move_spotlight_selection(&mut self, delta: isize) {
+        let len = self.spotlight_results.len();
+        if len == 0 {
+            self.spotlight_selected_idx = 0;
+            return;
+        }
+        let next = (self.spotlight_selected_idx as isize + delta).rem_euclid(len as isize);
+        self.spotlight_selected_idx = next as usize;
+    }
+
     pub fn select_spotlight_vocab(&mut self, vocab: VocabEntry) {
         self.spotlight_open = false;
         self.select_vocab(vocab);
-        self.dict_mode = DictSubMode::Vocab;
         self.active_tab = AppTab::Dictionary;
-    }
-
-    pub fn add_hw_stroke(&mut self, stroke: Vec<StrokePoint>) {
-        if stroke.len() < 2 {
-            return;
-        }
-        self.hw_strokes.push(stroke);
-        self.hw_candidates = self
-            .core
-            .recognize_handwriting(self.hw_strokes.clone(), 6)
-            .unwrap_or_default();
-    }
-
-    pub fn undo_hw_stroke(&mut self) {
-        self.hw_strokes.pop();
-        self.hw_candidates = if self.hw_strokes.is_empty() {
-            vec![]
-        } else {
-            self.core
-                .recognize_handwriting(self.hw_strokes.clone(), 6)
-                .unwrap_or_default()
-        };
-    }
-
-    pub fn clear_hw(&mut self) {
-        self.hw_strokes.clear();
-        self.hw_candidates.clear();
-    }
-
-    pub fn pick_hw_candidate(&mut self, kanji: String) {
-        self.search_query = kanji;
-        self.lesson_filter = -1;
-        self.status_filter = 0;
-        self.dict_mode = DictSubMode::Vocab;
-        self.reload_vocab_search();
-        self.hw_open = false;
-        self.active_tab = AppTab::Dictionary;
-    }
-
-    pub fn start_lan_server(&mut self) {
-        match self.core.start_lan_sync_server(47890) {
-            Ok(addr) => {
-                self.sync_server_addr = Some(addr.clone());
-                self.sync_status = format!("Đang mở cổng nhận đồng bộ tại {}", addr);
-            }
-            Err(e) => self.sync_status = format!("Không mở được cổng: {}", e),
-        }
-    }
-
-    pub fn stop_lan_server(&mut self) {
-        let _ = self.core.stop_lan_sync_server();
-        self.sync_server_addr = None;
-        self.sync_status = "Đã tắt kết nối Wi-Fi.".into();
     }
 
     pub fn export_backup_via(&mut self, platform: &dyn PlatformBridge) {
         match self.core.export_backup_json() {
             Ok(json) => match platform.export_backup_dialog("kotojp_backup.kotojp", &json) {
-                Ok(Some(path)) => self.backup_status = format!("Đã lưu bản sao lưu tại: {}", path),
+                Ok(Some(path)) => {
+                    self.backup_is_error = false;
+                    self.backup_status = format!("Đã lưu bản sao lưu tại: {}", path);
+                }
                 Ok(None) => {}
-                Err(e) => self.backup_status = format!("Lỗi lưu file: {}", e),
+                Err(e) => {
+                    self.backup_is_error = true;
+                    self.backup_status = format!("Lỗi lưu tệp: {}", e);
+                }
             },
-            Err(e) => self.backup_status = format!("Lỗi xuất dữ liệu: {}", e),
+            Err(e) => {
+                self.backup_is_error = true;
+                self.backup_status = format!("Lỗi xuất dữ liệu: {}", e);
+            }
         }
     }
 
@@ -813,21 +622,28 @@ impl KotoUiState {
                 };
                 match res {
                     Ok(msg) => {
+                        self.backup_is_error = false;
                         self.backup_status = msg;
+                        self.reload_vocab_search();
                         self.refresh_stats();
                     }
-                    Err(e) => self.backup_status = format!("Lỗi khôi phục: {}", e),
+                    Err(e) => {
+                        self.backup_is_error = true;
+                        self.backup_status = format!("Lỗi khôi phục: {}", e);
+                    }
                 }
             }
             Ok(None) => {}
-            Err(e) => self.backup_status = format!("Lỗi mở file: {}", e),
+            Err(e) => {
+                self.backup_is_error = true;
+                self.backup_status = format!("Lỗi mở tệp: {}", e);
+            }
         }
     }
 
     pub fn apply_platform_event(&mut self, ev: PlatformEvent) {
         match ev {
             PlatformEvent::OpenSpotlight => self.open_spotlight(),
-            PlatformEvent::ActivateWindow | PlatformEvent::QuitApp => {}
             PlatformEvent::UpdateCheckDone(res) => match res {
                 Ok(info) => {
                     self.update.current_version = info.current_version;
@@ -867,25 +683,6 @@ impl KotoUiState {
                 self.update.phase = UpdatePhase::Error;
                 self.update.message = err;
             }
-            PlatformEvent::LanSyncDone(res) => {
-                self.sync_busy = false;
-                match res {
-                    Ok(r) => {
-                        self.sync_status = format!(
-                            "Đồng bộ thành công: cập nhật {} thẻ, thêm {} lượt ôn!",
-                            r.cards_updated, r.logs_added
-                        );
-                        self.refresh_stats();
-                    }
-                    Err(e) => {
-                        self.sync_status = format!("Lỗi đồng bộ: {}", e);
-                    }
-                }
-            }
-            PlatformEvent::LanServerStarted(res) => match res {
-                Ok(addr) => self.sync_server_addr = Some(addr),
-                Err(e) => self.sync_status = e,
-            },
         }
     }
 }

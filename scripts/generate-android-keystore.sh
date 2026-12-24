@@ -13,7 +13,7 @@ if [[ -f "$KEYSTORE_PATH" ]]; then
   exit 1
 fi
 
-PASSWORD="$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 24)"
+PASSWORD="$(openssl rand -hex 12)"
 mkdir -p "$(dirname "$KEYSTORE_PATH")"
 
 keytool -genkeypair -v \

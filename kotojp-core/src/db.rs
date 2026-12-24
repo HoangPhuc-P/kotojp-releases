@@ -1,21 +1,21 @@
-use crate::confusables;
 use crate::error::KotoJpError;
 use crate::fsrs;
 use crate::japanese::{
-    compute_pitch_accent, normalize_romaji, parse_furigana, strip_vietnamese_diacritics,
+    katakana_to_hiragana, normalize_romaji, parse_furigana, strip_vietnamese_diacritics,
 };
-use crate::kanji as kanji_algo;
 use crate::models::{
-    CardState, ConfusablePair, DailyStat, DashboardStats, HandwritingCandidate, KanjiEntry,
-    LessonSummary, QuizQuestion, ReviewLogRecord, ReviewRating, SchedulePreview, SettingRecord,
-    SrsCardRecord, StrokePoint, SyncPayload, SyncResult, VocabEntry,
+    BackupImportResult, CardState, DailyStat, DashboardStats, LessonSummary, QuizQuestion,
+    ReviewRating, SchedulePreview, SrsCardRecord, VocabEntry,
 };
 use rand::seq::SliceRandom;
 use rand::thread_rng;
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Minimum lapse count before a word is flagged as a leech ("từ hay quên").
+pub const LEECH_MIN_LAPSES: i32 = 3;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,8 +46,6 @@ struct RawVocab {
     example_vi: String,
     #[serde(default)]
     note: String,
-    #[serde(default)]
-    pitch_accent: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -57,11 +55,40 @@ struct LegacyUserProgress {
     favorites: Vec<String>,
     #[serde(default)]
     mastered: Vec<String>,
-    show_furigana: Option<bool>,
-    show_kanji: Option<bool>,
-    show_meaning: Option<bool>,
-    show_han_viet: Option<bool>,
-    flashcard_direction: Option<i32>,
+}
+
+/// Internal `.kotojp` JSON format (compatible with v2.x backups).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BackupReviewLog {
+    id: String,
+    vocab_id: String,
+    rating: i32,
+    state_before: i32,
+    elapsed_days: i32,
+    scheduled_days: i32,
+    reviewed_at: i64,
+    duration_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BackupSetting {
+    key: String,
+    value: String,
+    updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BackupPayload {
+    #[serde(default)]
+    device_id: String,
+    #[serde(default)]
+    exported_at: i64,
+    #[serde(default)]
+    cards: Vec<SrsCardRecord>,
+    #[serde(default)]
+    review_logs: Vec<BackupReviewLog>,
+    #[serde(default)]
+    settings: Vec<BackupSetting>,
 }
 
 pub fn now_unix_sec() -> i64 {
@@ -102,9 +129,9 @@ impl Database {
     fn init_schema(&self) -> Result<(), KotoJpError> {
         self.conn.execute_batch(
             "
+            PRAGMA busy_timeout = 5000;
             PRAGMA journal_mode = WAL;
             PRAGMA synchronous = NORMAL;
-            PRAGMA foreign_keys = ON;
 
             CREATE TABLE IF NOT EXISTS vocab (
                 id TEXT PRIMARY KEY,
@@ -140,39 +167,6 @@ impl Database {
                 example_jp,
                 note,
                 tokenize='unicode61'
-            );
-
-            CREATE TABLE IF NOT EXISTS kanji (
-                kanji TEXT PRIMARY KEY,
-                soumatome_index INTEGER,
-                soumatome_page INTEGER,
-                hanviet TEXT NOT NULL,
-                onyomi TEXT NOT NULL,
-                kunyomi TEXT NOT NULL,
-                meaning_vi TEXT NOT NULL,
-                stroke_count INTEGER NOT NULL DEFAULT 0,
-                radical TEXT NOT NULL DEFAULT '',
-                strokes_svg TEXT NOT NULL DEFAULT '[]',
-                level TEXT NOT NULL DEFAULT 'N3'
-            );
-
-            CREATE TABLE IF NOT EXISTS confusable_pairs (
-                id TEXT PRIMARY KEY,
-                title TEXT NOT NULL,
-                category TEXT NOT NULL,
-                word_a_kanji TEXT NOT NULL,
-                word_a_reading TEXT NOT NULL,
-                word_a_hanviet TEXT NOT NULL,
-                word_a_summary TEXT NOT NULL,
-                word_a_example TEXT NOT NULL,
-                word_a_vocab_id TEXT,
-                word_b_kanji TEXT NOT NULL,
-                word_b_reading TEXT NOT NULL,
-                word_b_hanviet TEXT NOT NULL,
-                word_b_summary TEXT NOT NULL,
-                word_b_example TEXT NOT NULL,
-                word_b_vocab_id TEXT,
-                tip TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS srs_cards (
@@ -215,7 +209,6 @@ impl Database {
         )?;
 
         self.ensure_device_id()?;
-        self.seed_confusable_pairs()?;
         Ok(())
     }
 
@@ -254,65 +247,46 @@ impl Database {
         Ok(())
     }
 
-    pub fn seed_confusable_pairs(&self) -> Result<(), KotoJpError> {
-        let count: i64 = self
-            .conn
-            .query_row("SELECT COUNT(*) FROM confusable_pairs", [], |r| r.get(0))?;
-        if count > 0 {
-            return Ok(());
-        }
-        let pairs = confusables::builtin_confusable_pairs();
-        let tx = self.conn.unchecked_transaction()?;
-        {
-            let mut stmt = tx.prepare(
-                "INSERT OR REPLACE INTO confusable_pairs
-                 (id, title, category, word_a_kanji, word_a_reading, word_a_hanviet, word_a_summary, word_a_example, word_a_vocab_id,
-                  word_b_kanji, word_b_reading, word_b_hanviet, word_b_summary, word_b_example, word_b_vocab_id, tip)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
-            )?;
-            for p in &pairs {
-                stmt.execute(params![
-                    p.id,
-                    p.title,
-                    p.category,
-                    p.word_a_kanji,
-                    p.word_a_reading,
-                    p.word_a_hanviet,
-                    p.word_a_summary,
-                    p.word_a_example,
-                    p.word_a_vocab_id,
-                    p.word_b_kanji,
-                    p.word_b_reading,
-                    p.word_b_hanviet,
-                    p.word_b_summary,
-                    p.word_b_example,
-                    p.word_b_vocab_id,
-                    p.tip
-                ])?;
-            }
-        }
-        tx.commit()?;
-        Ok(())
-    }
-
     pub fn import_vocab_json(&self, json_str: &str) -> Result<i32, KotoJpError> {
         let clean = json_str.trim_start_matches('\u{FEFF}');
         let items: Vec<RawVocab> = serde_json::from_str(clean)?;
+        let incoming_ids: HashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
+
         let tx = self.conn.unchecked_transaction()?;
         {
+            // Remove vocab entries no longer present in the canonical dataset
+            let existing_ids: Vec<String> = {
+                let mut stmt = tx.prepare("SELECT id FROM vocab")?;
+                let rows = stmt.query_map([], |r| r.get(0))?;
+                let mut ids = Vec::new();
+                for r in rows {
+                    ids.push(r?);
+                }
+                ids
+            };
+            {
+                let mut del_stmt = tx.prepare("DELETE FROM vocab WHERE id = ?1")?;
+                for eid in existing_ids {
+                    if !incoming_ids.contains(eid.as_str()) {
+                        del_stmt.execute(params![eid])?;
+                    }
+                }
+            }
+
             tx.execute("DELETE FROM vocab_fts", [])?;
             let mut stmt = tx.prepare(
                 "INSERT OR REPLACE INTO vocab
                  (id, lesson, lesson_title, kanji, hiragana, romaji, romaji_norm, hanviet, hanviet_norm,
                   meaning, meaning_norm, word_type, level, example_jp, example_romaji, example_vi, note, pitch_accent, furigana_json)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, '', '[]')",
             )?;
             let mut fts_stmt = tx.prepare(
                 "INSERT INTO vocab_fts (id, kanji, hiragana, romaji_norm, hanviet_norm, meaning_norm, example_jp, note)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )?;
             let mut srs_stmt = tx.prepare(
-                "INSERT OR IGNORE INTO srs_cards (vocab_id, state, stability, difficulty, elapsed_days, scheduled_days, reps, lapses, due_at, last_review, is_favorite, is_mastered, updated_at)
+                "INSERT OR IGNORE INTO srs_cards
+                 (vocab_id, state, stability, difficulty, elapsed_days, scheduled_days, reps, lapses, due_at, last_review, is_favorite, is_mastered, updated_at)
                  VALUES (?1, 0, 0.0, 0.0, 0, 0, 0, 0, 0, 0, 0, 0, 0)",
             )?;
 
@@ -320,19 +294,8 @@ impl Database {
                 let romaji_norm = normalize_romaji(&item.romaji);
                 let hanviet_norm = strip_vietnamese_diacritics(&item.hanviet);
                 let meaning_norm = strip_vietnamese_diacritics(&item.meaning);
-                let furi_json =
-                    serde_json::to_string(&parse_furigana(&item.kanji, &item.hiragana))?;
-                let pitch = if item.pitch_accent.is_empty() {
-                    let morae = compute_pitch_accent(&item.hiragana, "");
-                    let drop_pos = morae
-                        .iter()
-                        .position(|m| m.drop_after)
-                        .map(|i| (i + 1).to_string())
-                        .unwrap_or_else(|| "0".to_string());
-                    drop_pos
-                } else {
-                    item.pitch_accent.clone()
-                };
+                let hira_folded = katakana_to_hiragana(&item.hiragana);
+                let ex_vi_norm = strip_vietnamese_diacritics(&item.example_vi);
 
                 stmt.execute(params![
                     item.id,
@@ -352,16 +315,14 @@ impl Database {
                     item.example_romaji,
                     item.example_vi,
                     item.note,
-                    pitch,
-                    furi_json,
                 ])?;
                 fts_stmt.execute(params![
                     item.id,
                     item.kanji,
-                    item.hiragana,
+                    hira_folded,
                     format!("{} {}", item.romaji, romaji_norm),
                     hanviet_norm,
-                    meaning_norm,
+                    format!("{} {}", meaning_norm, ex_vi_norm),
                     item.example_jp,
                     strip_vietnamese_diacritics(&item.note),
                 ])?;
@@ -372,42 +333,11 @@ impl Database {
         Ok(items.len() as i32)
     }
 
-    pub fn import_kanji_json(&self, json_str: &str) -> Result<i32, KotoJpError> {
-        let clean = json_str.trim_start_matches('\u{FEFF}');
-        let items: Vec<KanjiEntry> = serde_json::from_str(clean)?;
-        let tx = self.conn.unchecked_transaction()?;
-        {
-            let mut stmt = tx.prepare(
-                "INSERT OR REPLACE INTO kanji
-                 (kanji, soumatome_index, soumatome_page, hanviet, onyomi, kunyomi, meaning_vi, stroke_count, radical, strokes_svg, level)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-            )?;
-            for item in &items {
-                let strokes_json = serde_json::to_string(&item.strokes_svg)?;
-                stmt.execute(params![
-                    item.kanji,
-                    item.soumatome_index,
-                    item.soumatome_page,
-                    item.hanviet,
-                    item.onyomi,
-                    item.kunyomi,
-                    item.meaning_vi,
-                    item.stroke_count,
-                    item.radical,
-                    strokes_json,
-                    item.level,
-                ])?;
-            }
-        }
-        tx.commit()?;
-        Ok(items.len() as i32)
-    }
-
     pub fn import_legacy_progress_json(&self, json_str: &str) -> Result<i32, KotoJpError> {
         let clean = json_str.trim_start_matches('\u{FEFF}');
         let prog: LegacyUserProgress = serde_json::from_str(clean)?;
         let now_s = now_unix_sec();
-        let now_m = now_s * 1000;
+        let now_m = now_unix_ms();
         let mut updated = 0i32;
 
         let tx = self.conn.unchecked_transaction()?;
@@ -422,37 +352,22 @@ impl Database {
         for vid in &prog.mastered {
             let n = tx.execute(
                 "INSERT INTO srs_cards (vocab_id, state, stability, difficulty, scheduled_days, reps, due_at, last_review, is_mastered, updated_at)
-                 VALUES (?1, 2, 7.0, 4.5, 7, 1, ?2, ?3, 1, ?4)
+                 VALUES (?1, 2, 21.0, 5.0, 21, 1, ?2, ?3, 1, ?4)
                  ON CONFLICT(vocab_id) DO UPDATE SET
                     is_mastered = 1,
                     state = CASE WHEN srs_cards.state = 0 THEN 2 ELSE srs_cards.state END,
-                    stability = CASE WHEN srs_cards.stability <= 0.0 THEN 7.0 ELSE srs_cards.stability END,
-                    difficulty = CASE WHEN srs_cards.difficulty <= 0.0 THEN 4.5 ELSE srs_cards.difficulty END,
-                    scheduled_days = CASE WHEN srs_cards.scheduled_days = 0 THEN 7 ELSE srs_cards.scheduled_days END,
+                    stability = CASE WHEN srs_cards.stability <= 0.0 THEN 21.0 ELSE srs_cards.stability END,
+                    difficulty = CASE WHEN srs_cards.difficulty <= 0.0 THEN 5.0 ELSE srs_cards.difficulty END,
+                    scheduled_days = CASE WHEN srs_cards.scheduled_days = 0 THEN 21 ELSE srs_cards.scheduled_days END,
+                    reps = CASE WHEN srs_cards.reps = 0 THEN 1 ELSE srs_cards.reps END,
+                    last_review = CASE WHEN srs_cards.last_review = 0 THEN excluded.last_review ELSE srs_cards.last_review END,
                     due_at = CASE WHEN srs_cards.due_at = 0 THEN excluded.due_at ELSE srs_cards.due_at END,
                     updated_at = MAX(srs_cards.updated_at, excluded.updated_at)",
-                params![vid, now_s + 7 * 86_400, now_s, now_m],
+                params![vid, now_s + 21 * 86_400, now_s, now_m],
             )?;
             updated += n as i32;
         }
         tx.commit()?;
-
-        if let Some(v) = prog.show_furigana {
-            self.set_setting("show_furigana", if v { "true" } else { "false" })?;
-        }
-        if let Some(v) = prog.show_kanji {
-            self.set_setting("show_kanji", if v { "true" } else { "false" })?;
-        }
-        if let Some(v) = prog.show_meaning {
-            self.set_setting("show_meaning", if v { "true" } else { "false" })?;
-        }
-        if let Some(v) = prog.show_han_viet {
-            self.set_setting("show_han_viet", if v { "true" } else { "false" })?;
-        }
-        if let Some(v) = prog.flashcard_direction {
-            self.set_setting("flashcard_direction", &v.to_string())?;
-        }
-
         Ok(updated)
     }
 
@@ -463,14 +378,8 @@ impl Database {
         Ok(c)
     }
 
-    pub fn kanji_count(&self) -> Result<i32, KotoJpError> {
-        let c: i32 = self
-            .conn
-            .query_row("SELECT COUNT(*) FROM kanji", [], |r| r.get(0))?;
-        Ok(c)
-    }
-
-    /// Fast search using FTS5 prefix tokens + CJK/romaji substring fallback.
+    /// Search vocabulary with Katakana/Hiragana folding, escaped LIKE wildcards,
+    /// `example_vi` coverage, and deterministic relevance ranking.
     /// `lesson_filter`: `-1` for all.
     /// `status_filter`: `0=All, 1=Favorite, 2=Due, 3=Mastered, 4=Unlearned`.
     pub fn search_vocab(
@@ -488,7 +397,7 @@ impl Database {
             let mut sql = String::from(
                 "SELECT v.id, v.lesson, v.lesson_title, v.kanji, v.hiragana, v.romaji, v.hanviet,
                         v.meaning, v.word_type, v.level, v.example_jp, v.example_romaji, v.example_vi,
-                        v.note, v.pitch_accent,
+                        v.note,
                         COALESCE(s.is_favorite, 0), COALESCE(s.is_mastered, 0), COALESCE(s.state, 0),
                         COALESCE(s.due_at, 0), COALESCE(s.reps, 0), COALESCE(s.lapses, 0),
                         COALESCE(s.stability, 0.0), COALESCE(s.difficulty, 0.0)
@@ -507,19 +416,101 @@ impl Database {
             return Ok(out);
         }
 
-        // 1. Try FTS5 for word/prefix search
+        let q_hira = katakana_to_hiragana(q);
         let q_norm = strip_vietnamese_diacritics(q);
         let q_romaji = normalize_romaji(&q_norm);
         let fts_query = build_fts_query(&q_norm, &q_romaji);
 
         let mut seen = HashSet::new();
-        let mut results = Vec::new();
+        let mut results: Vec<VocabEntry> = Vec::new();
 
-        if !fts_query.is_empty() {
-            let mut sql = String::from(
+        // 1. Substring / exact / prefix scan with escaped LIKE wildcards for accurate ranking
+        let escaped_raw = escape_like(q);
+        let escaped_hira = escape_like(&q_hira);
+        let escaped_norm = escape_like(&q_norm);
+        let escaped_romaji = if q_romaji.is_empty() {
+            escaped_norm.clone()
+        } else {
+            escape_like(&q_romaji)
+        };
+
+        let like_raw = format!("%{}%", escaped_raw);
+        let like_hira = format!("%{}%", escaped_hira);
+        let like_norm = format!("%{}%", escaped_norm);
+        let like_romaji = format!("%{}%", escaped_romaji);
+        let prefix_raw = format!("{}%", escaped_raw);
+        let prefix_hira = format!("{}%", escaped_hira);
+        let prefix_norm = format!("{}%", escaped_norm);
+        let prefix_romaji = format!("{}%", escaped_romaji);
+
+        let mut sql = String::from(
+            "SELECT v.id, v.lesson, v.lesson_title, v.kanji, v.hiragana, v.romaji, v.hanviet,
+                    v.meaning, v.word_type, v.level, v.example_jp, v.example_romaji, v.example_vi,
+                    v.note,
+                    COALESCE(s.is_favorite, 0), COALESCE(s.is_mastered, 0), COALESCE(s.state, 0),
+                    COALESCE(s.due_at, 0), COALESCE(s.reps, 0), COALESCE(s.lapses, 0),
+                    COALESCE(s.stability, 0.0), COALESCE(s.difficulty, 0.0)
+             FROM vocab v
+             LEFT JOIN srs_cards s ON v.id = s.vocab_id
+             WHERE (
+                v.kanji LIKE ?1 ESCAPE '\\'
+                OR v.hiragana LIKE ?2 ESCAPE '\\'
+                OR v.romaji_norm LIKE ?4 ESCAPE '\\'
+                OR v.hanviet_norm LIKE ?3 ESCAPE '\\'
+                OR v.meaning_norm LIKE ?3 ESCAPE '\\'
+                OR v.example_jp LIKE ?1 ESCAPE '\\'
+                OR v.example_vi LIKE ?1 ESCAPE '\\'
+                OR v.note LIKE ?1 ESCAPE '\\'
+             ) ",
+        );
+        append_filters(&mut sql, lesson_filter, status_filter, now);
+        sql.push_str(
+            " ORDER BY
+                CASE
+                  WHEN v.kanji = ?5 OR v.hiragana = ?6 OR v.romaji_norm = ?7 THEN 0
+                  WHEN v.kanji LIKE ?8 ESCAPE '\\' OR v.hiragana LIKE ?9 ESCAPE '\\' THEN 1
+                  WHEN v.romaji_norm LIKE ?10 ESCAPE '\\' OR v.hanviet_norm LIKE ?11 ESCAPE '\\' THEN 2
+                  WHEN v.meaning_norm LIKE ?3 ESCAPE '\\' THEN 3
+                  ELSE 4
+                END ASC,
+                v.lesson ASC,
+                v.id ASC
+              LIMIT ?12",
+        );
+
+        {
+            let mut stmt = self.conn.prepare(&sql)?;
+            let rows = stmt.query_map(
+                params![
+                    like_raw,
+                    like_hira,
+                    like_norm,
+                    like_romaji,
+                    q,
+                    q_hira,
+                    q_romaji,
+                    prefix_raw,
+                    prefix_hira,
+                    prefix_romaji,
+                    prefix_norm,
+                    max_rows
+                ],
+                map_vocab_row,
+            )?;
+            for r in rows {
+                let item = r?;
+                if seen.insert(item.id.clone()) {
+                    results.push(item);
+                }
+            }
+        }
+
+        // 2. Supplement with FTS5 multi-token prefix search if room remains (e.g. non-contiguous Vietnamese words)
+        if (results.len() as i32) < max_rows && !fts_query.is_empty() {
+            let mut fts_sql = String::from(
                 "SELECT v.id, v.lesson, v.lesson_title, v.kanji, v.hiragana, v.romaji, v.hanviet,
                         v.meaning, v.word_type, v.level, v.example_jp, v.example_romaji, v.example_vi,
-                        v.note, v.pitch_accent,
+                        v.note,
                         COALESCE(s.is_favorite, 0), COALESCE(s.is_mastered, 0), COALESCE(s.state, 0),
                         COALESCE(s.due_at, 0), COALESCE(s.reps, 0), COALESCE(s.lapses, 0),
                         COALESCE(s.stability, 0.0), COALESCE(s.difficulty, 0.0)
@@ -528,59 +519,26 @@ impl Database {
                  LEFT JOIN srs_cards s ON v.id = s.vocab_id
                  WHERE vocab_fts MATCH ?1 ",
             );
-            append_filters(&mut sql, lesson_filter, status_filter, now);
-            sql.push_str(" ORDER BY bm25(vocab_fts) LIMIT ?2");
-            if let Ok(mut stmt) = self.conn.prepare(&sql) {
+            append_filters(&mut fts_sql, lesson_filter, status_filter, now);
+            fts_sql.push_str(
+                " ORDER BY bm25(vocab_fts, 0.0, 10.0, 8.0, 6.0, 5.0, 4.0, 1.0, 0.5) LIMIT ?2",
+            );
+
+            if let Ok(mut stmt) = self.conn.prepare(&fts_sql) {
                 if let Ok(rows) = stmt.query_map(params![fts_query, max_rows], map_vocab_row) {
                     for r in rows.flatten() {
                         if seen.insert(r.id.clone()) {
                             results.push(r);
+                            if results.len() as i32 >= max_rows {
+                                break;
+                            }
                         }
                     }
                 }
             }
         }
 
-        // 2. Supplement with exact/substring CJK or romaji match (important for single kanji chars inside compounds)
-        if (results.len() as i32) < max_rows {
-            let like_raw = format!("%{}%", q);
-            let like_norm = format!("%{}%", q_norm);
-            let like_romaji = if q_romaji.is_empty() {
-                like_norm.clone()
-            } else {
-                format!("%{}%", q_romaji)
-            };
-            let mut sql = String::from(
-                "SELECT v.id, v.lesson, v.lesson_title, v.kanji, v.hiragana, v.romaji, v.hanviet,
-                        v.meaning, v.word_type, v.level, v.example_jp, v.example_romaji, v.example_vi,
-                        v.note, v.pitch_accent,
-                        COALESCE(s.is_favorite, 0), COALESCE(s.is_mastered, 0), COALESCE(s.state, 0),
-                        COALESCE(s.due_at, 0), COALESCE(s.reps, 0), COALESCE(s.lapses, 0),
-                        COALESCE(s.stability, 0.0), COALESCE(s.difficulty, 0.0)
-                 FROM vocab v
-                 LEFT JOIN srs_cards s ON v.id = s.vocab_id
-                 WHERE (v.kanji LIKE ?1 OR v.hiragana LIKE ?1 OR v.romaji_norm LIKE ?2
-                        OR v.hanviet_norm LIKE ?3 OR v.meaning_norm LIKE ?3 OR v.example_jp LIKE ?1) ",
-            );
-            append_filters(&mut sql, lesson_filter, status_filter, now);
-            sql.push_str(" ORDER BY CASE WHEN v.kanji = ?4 OR v.hiragana = ?4 THEN 0 ELSE 1 END, v.lesson ASC LIMIT ?5");
-
-            let mut stmt = self.conn.prepare(&sql)?;
-            let rows = stmt.query_map(
-                params![like_raw, like_romaji, like_norm, q, max_rows],
-                map_vocab_row,
-            )?;
-            for r in rows {
-                let item = r?;
-                if seen.insert(item.id.clone()) {
-                    results.push(item);
-                    if results.len() as i32 >= max_rows {
-                        break;
-                    }
-                }
-            }
-        }
-
+        // Also handle Vietnamese accent-stripped substring hits on `example_vi` / `note` via FTS fallback above.
         Ok(results)
     }
 
@@ -588,7 +546,7 @@ impl Database {
         let mut stmt = self.conn.prepare(
             "SELECT v.id, v.lesson, v.lesson_title, v.kanji, v.hiragana, v.romaji, v.hanviet,
                     v.meaning, v.word_type, v.level, v.example_jp, v.example_romaji, v.example_vi,
-                    v.note, v.pitch_accent,
+                    v.note,
                     COALESCE(s.is_favorite, 0), COALESCE(s.is_mastered, 0), COALESCE(s.state, 0),
                     COALESCE(s.due_at, 0), COALESCE(s.reps, 0), COALESCE(s.lapses, 0),
                     COALESCE(s.stability, 0.0), COALESCE(s.difficulty, 0.0)
@@ -601,35 +559,8 @@ impl Database {
             .optional()?)
     }
 
-    pub fn get_vocab_by_kanji(
-        &self,
-        kanji_char: &str,
-        limit: i32,
-    ) -> Result<Vec<VocabEntry>, KotoJpError> {
-        let pattern = format!("%{}%", kanji_char);
-        let mut stmt = self.conn.prepare(
-            "SELECT v.id, v.lesson, v.lesson_title, v.kanji, v.hiragana, v.romaji, v.hanviet,
-                    v.meaning, v.word_type, v.level, v.example_jp, v.example_romaji, v.example_vi,
-                    v.note, v.pitch_accent,
-                    COALESCE(s.is_favorite, 0), COALESCE(s.is_mastered, 0), COALESCE(s.state, 0),
-                    COALESCE(s.due_at, 0), COALESCE(s.reps, 0), COALESCE(s.lapses, 0),
-                    COALESCE(s.stability, 0.0), COALESCE(s.difficulty, 0.0)
-             FROM vocab v
-             LEFT JOIN srs_cards s ON v.id = s.vocab_id
-             WHERE v.kanji LIKE ?1 OR v.example_jp LIKE ?1
-             ORDER BY CASE WHEN v.kanji LIKE ?1 THEN 0 ELSE 1 END, v.lesson ASC
-             LIMIT ?2",
-        )?;
-        let rows = stmt.query_map(params![pattern, limit], map_vocab_row)?;
-        let mut out = Vec::new();
-        for r in rows {
-            out.push(r?);
-        }
-        Ok(out)
-    }
-
     pub fn toggle_favorite(&self, vocab_id: &str) -> Result<bool, KotoJpError> {
-        let now = now_unix_ms();
+        let now_m = now_unix_ms();
         let cur: i32 = self
             .conn
             .query_row(
@@ -643,14 +574,14 @@ impl Database {
         self.conn.execute(
             "INSERT INTO srs_cards (vocab_id, is_favorite, updated_at) VALUES (?1, ?2, ?3)
              ON CONFLICT(vocab_id) DO UPDATE SET is_favorite = excluded.is_favorite, updated_at = excluded.updated_at",
-            params![vocab_id, next, now],
+            params![vocab_id, next, now_m],
         )?;
         Ok(next == 1)
     }
 
     pub fn toggle_mastered(&self, vocab_id: &str) -> Result<bool, KotoJpError> {
         let now_s = now_unix_sec();
-        let now_m = now_s * 1000;
+        let now_m = now_unix_ms();
         let cur: i32 = self
             .conn
             .query_row(
@@ -664,18 +595,28 @@ impl Database {
         if next == 1 {
             self.conn.execute(
                 "INSERT INTO srs_cards (vocab_id, state, stability, difficulty, scheduled_days, reps, due_at, last_review, is_mastered, updated_at)
-                 VALUES (?1, 2, 7.0, 4.5, 7, 1, ?2, ?3, 1, ?4)
+                 VALUES (?1, 2, 21.0, 5.0, 21, 1, ?2, ?3, 1, ?4)
                  ON CONFLICT(vocab_id) DO UPDATE SET
                     is_mastered = 1,
-                    state = CASE WHEN srs_cards.state = 0 THEN 2 ELSE srs_cards.state END,
-                    stability = CASE WHEN srs_cards.stability <= 0.0 THEN 7.0 ELSE srs_cards.stability END,
-                    due_at = CASE WHEN srs_cards.due_at <= ?3 THEN ?2 ELSE srs_cards.due_at END,
+                    state = 2,
+                    stability = CASE WHEN srs_cards.stability < 21.0 THEN 21.0 ELSE srs_cards.stability END,
+                    difficulty = CASE WHEN srs_cards.difficulty <= 0.0 THEN 5.0 ELSE srs_cards.difficulty END,
+                    scheduled_days = CASE WHEN srs_cards.scheduled_days < 21 THEN 21 ELSE srs_cards.scheduled_days END,
+                    reps = CASE WHEN srs_cards.reps < 1 THEN 1 ELSE srs_cards.reps END,
+                    last_review = ?3,
+                    due_at = CASE WHEN srs_cards.due_at < ?2 THEN ?2 ELSE srs_cards.due_at END,
                     updated_at = ?4",
-                params![vocab_id, now_s + 7 * 86_400, now_s, now_m],
+                params![vocab_id, now_s + 21 * 86_400, now_s, now_m],
             )?;
         } else {
             self.conn.execute(
-                "UPDATE srs_cards SET is_mastered = 0, updated_at = ?2 WHERE vocab_id = ?1",
+                "INSERT INTO srs_cards (vocab_id, state, due_at, is_mastered, updated_at)
+                 VALUES (?1, 0, 0, 0, ?2)
+                 ON CONFLICT(vocab_id) DO UPDATE SET
+                    is_mastered = 0,
+                    state = 0,
+                    due_at = 0,
+                    updated_at = ?2",
                 params![vocab_id, now_m],
             )?;
         }
@@ -727,11 +668,15 @@ impl Database {
         duration_ms: i64,
         now_sec: Option<i64>,
     ) -> Result<SrsCardRecord, KotoJpError> {
-        let now = now_sec.unwrap_or_else(now_unix_sec);
+        let now_s = now_sec.unwrap_or_else(now_unix_sec);
+        let now_m = match now_sec {
+            Some(s) => s.saturating_mul(1000),
+            None => now_unix_ms(),
+        };
         let cur = self.get_or_default_card(vocab_id)?;
-        let next = fsrs::schedule_review(&cur, rating, now);
+        let next = fsrs::schedule_review(&cur, rating, now_s, now_m);
         let device_id = self.get_device_id()?;
-        let log_id = format!("{}_{}_{:x}", device_id, now * 1000, rand::random::<u32>());
+        let log_id = format!("{}_{}_{:x}", device_id, now_m, rand::random::<u32>());
 
         let tx = self.conn.unchecked_transaction()?;
         tx.execute(
@@ -776,8 +721,8 @@ impl Database {
                 cur.state,
                 next.elapsed_days,
                 next.scheduled_days,
-                now,
-                duration_ms,
+                now_s,
+                duration_ms.max(0),
             ],
         )?;
         tx.commit()?;
@@ -792,6 +737,12 @@ impl Database {
         now_sec: Option<i64>,
     ) -> Result<Vec<VocabEntry>, KotoJpError> {
         let now = now_sec.unwrap_or_else(now_unix_sec);
+        let safe_total = total_limit.clamp(0, 1000);
+        let safe_new = new_limit.clamp(0, 1000);
+        if safe_total == 0 {
+            return Ok(vec![]);
+        }
+
         let mut out = Vec::new();
         let mut seen = HashSet::new();
 
@@ -799,7 +750,7 @@ impl Database {
         let mut sql_due = String::from(
             "SELECT v.id, v.lesson, v.lesson_title, v.kanji, v.hiragana, v.romaji, v.hanviet,
                     v.meaning, v.word_type, v.level, v.example_jp, v.example_romaji, v.example_vi,
-                    v.note, v.pitch_accent,
+                    v.note,
                     COALESCE(s.is_favorite, 0), COALESCE(s.is_mastered, 0), COALESCE(s.state, 0),
                     COALESCE(s.due_at, 0), COALESCE(s.reps, 0), COALESCE(s.lapses, 0),
                     COALESCE(s.stability, 0.0), COALESCE(s.difficulty, 0.0)
@@ -814,7 +765,7 @@ impl Database {
 
         {
             let mut stmt = self.conn.prepare(&sql_due)?;
-            let rows = stmt.query_map(params![now, total_limit], map_vocab_row)?;
+            let rows = stmt.query_map(params![now, safe_total], map_vocab_row)?;
             for r in rows {
                 let item = r?;
                 if seen.insert(item.id.clone()) {
@@ -824,12 +775,12 @@ impl Database {
         }
 
         // 2. Fill remaining quota with New cards
-        let remaining = (total_limit - out.len() as i32).min(new_limit);
+        let remaining = (safe_total - out.len() as i32).min(safe_new);
         if remaining > 0 {
             let mut sql_new = String::from(
                 "SELECT v.id, v.lesson, v.lesson_title, v.kanji, v.hiragana, v.romaji, v.hanviet,
                         v.meaning, v.word_type, v.level, v.example_jp, v.example_romaji, v.example_vi,
-                        v.note, v.pitch_accent,
+                        v.note,
                         COALESCE(s.is_favorite, 0), COALESCE(s.is_mastered, 0), COALESCE(s.state, 0),
                         COALESCE(s.due_at, 0), COALESCE(s.reps, 0), COALESCE(s.lapses, 0),
                         COALESCE(s.stability, 0.0), COALESCE(s.difficulty, 0.0)
@@ -851,6 +802,45 @@ impl Database {
             }
         }
 
+        Ok(out)
+    }
+
+    /// Return cards from a specific lesson ordered by due/unmastered first so users can
+    /// freely practice any lesson even when `due == 0`.
+    pub fn get_lesson_practice_cards(
+        &self,
+        lesson: i32,
+        limit: i32,
+        now_sec: Option<i64>,
+    ) -> Result<Vec<VocabEntry>, KotoJpError> {
+        let now = now_sec.unwrap_or_else(now_unix_sec);
+        let max_rows = limit.clamp(1, 200);
+        let mut stmt = self.conn.prepare(
+            "SELECT v.id, v.lesson, v.lesson_title, v.kanji, v.hiragana, v.romaji, v.hanviet,
+                    v.meaning, v.word_type, v.level, v.example_jp, v.example_romaji, v.example_vi,
+                    v.note,
+                    COALESCE(s.is_favorite, 0), COALESCE(s.is_mastered, 0), COALESCE(s.state, 0),
+                    COALESCE(s.due_at, 0), COALESCE(s.reps, 0), COALESCE(s.lapses, 0),
+                    COALESCE(s.stability, 0.0), COALESCE(s.difficulty, 0.0)
+             FROM vocab v
+             LEFT JOIN srs_cards s ON v.id = s.vocab_id
+             WHERE v.lesson = ?1
+             ORDER BY
+               CASE
+                 WHEN COALESCE(s.state, 0) != 0 AND COALESCE(s.due_at, 0) <= ?2 THEN 0
+                 WHEN COALESCE(s.state, 0) = 0 THEN 1
+                 WHEN COALESCE(s.is_mastered, 0) = 0 THEN 2
+                 ELSE 3
+               END ASC,
+               COALESCE(s.due_at, 0) ASC,
+               v.id ASC
+             LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![lesson, now, max_rows], map_vocab_row)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
         Ok(out)
     }
 
@@ -889,19 +879,20 @@ impl Database {
     }
 
     pub fn get_leech_words(&self, limit: i32) -> Result<Vec<VocabEntry>, KotoJpError> {
+        let max_rows = limit.clamp(1, 200);
         let mut stmt = self.conn.prepare(
             "SELECT v.id, v.lesson, v.lesson_title, v.kanji, v.hiragana, v.romaji, v.hanviet,
                     v.meaning, v.word_type, v.level, v.example_jp, v.example_romaji, v.example_vi,
-                    v.note, v.pitch_accent,
+                    v.note,
                     s.is_favorite, s.is_mastered, s.state, s.due_at, s.reps, s.lapses,
                     s.stability, s.difficulty
              FROM vocab v
              JOIN srs_cards s ON v.id = s.vocab_id
-             WHERE s.lapses >= 2
+             WHERE s.lapses >= ?1
              ORDER BY s.lapses DESC, s.difficulty DESC
-             LIMIT ?1",
+             LIMIT ?2",
         )?;
-        let rows = stmt.query_map(params![limit], map_vocab_row)?;
+        let rows = stmt.query_map(params![LEECH_MIN_LAPSES, max_rows], map_vocab_row)?;
         let mut out = Vec::new();
         for r in rows {
             out.push(r?);
@@ -912,12 +903,13 @@ impl Database {
     pub fn get_dashboard_stats(&self, now_sec: Option<i64>) -> Result<DashboardStats, KotoJpError> {
         let now = now_sec.unwrap_or_else(now_unix_sec);
         let total_vocab = self.vocab_count()?;
-        let total_kanji = self.kanji_count()?;
         let total_lessons: i32 =
             self.conn
                 .query_row("SELECT COUNT(DISTINCT lesson) FROM vocab", [], |r| r.get(0))?;
+
+        // JOIN vocab on every count so orphan srs_cards rows never inflate stats.
         let due_count: i32 = self.conn.query_row(
-            "SELECT COUNT(*) FROM srs_cards WHERE state != 0 AND due_at <= ?1",
+            "SELECT COUNT(*) FROM vocab v JOIN srs_cards s ON v.id = s.vocab_id WHERE s.state != 0 AND s.due_at <= ?1",
             params![now],
             |r| r.get(0),
         )?;
@@ -927,79 +919,103 @@ impl Database {
             |r| r.get(0),
         )?;
         let mastered_count: i32 = self.conn.query_row(
-            "SELECT COUNT(*) FROM srs_cards WHERE is_mastered = 1",
+            "SELECT COUNT(*) FROM vocab v JOIN srs_cards s ON v.id = s.vocab_id WHERE s.is_mastered = 1",
             [],
             |r| r.get(0),
         )?;
         let favorite_count: i32 = self.conn.query_row(
-            "SELECT COUNT(*) FROM srs_cards WHERE is_favorite = 1",
+            "SELECT COUNT(*) FROM vocab v JOIN srs_cards s ON v.id = s.vocab_id WHERE s.is_favorite = 1",
             [],
             |r| r.get(0),
         )?;
         let leech_count: i32 = self.conn.query_row(
-            "SELECT COUNT(*) FROM srs_cards WHERE lapses >= 2",
-            [],
+            "SELECT COUNT(*) FROM vocab v JOIN srs_cards s ON v.id = s.vocab_id WHERE s.lapses >= ?1",
+            params![LEECH_MIN_LAPSES],
             |r| r.get(0),
         )?;
 
-        // Daily counts for last 30 days using SQLite date(..., 'unixepoch', 'localtime')
-        let today_str: String = self.conn.query_row(
-            "SELECT date(?1, 'unixepoch', 'localtime')",
-            params![now],
-            |r| r.get(0),
-        )?;
-
+        // Fetch ALL review day counts in a single grouped query (unlimited accurate streak!).
         let mut day_counts: HashMap<String, i32> = HashMap::new();
         {
-            let since = now - 35 * 86_400;
             let mut stmt = self.conn.prepare(
                 "SELECT date(reviewed_at, 'unixepoch', 'localtime') AS d, COUNT(*)
                  FROM review_logs
-                 WHERE reviewed_at >= ?1
                  GROUP BY d",
             )?;
-            let rows = stmt.query_map(params![since], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, i32>(1)?))
-            })?;
+            let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i32>(1)?)))?;
             for r in rows {
                 let (d, c) = r?;
                 day_counts.insert(d, c);
             }
         }
 
+        // Compute consecutive calendar dates cleanly via SQLite's calendar math in one query.
+        let today_str: String = self.conn.query_row(
+            "SELECT date(?1, 'unixepoch', 'localtime')",
+            params![now],
+            |r| r.get(0),
+        )?;
         let reviewed_today = *day_counts.get(&today_str).unwrap_or(&0);
 
         let mut heatmap_30d = Vec::with_capacity(30);
-        for offset in (0..30).rev() {
-            let ts = now - offset * 86_400;
-            let d_str: String = self.conn.query_row(
-                "SELECT date(?1, 'unixepoch', 'localtime')",
-                params![ts],
-                |r| r.get(0),
+        {
+            let mut stmt = self.conn.prepare(
+                "WITH RECURSIVE dates(d, idx) AS (
+                    SELECT date(?1, '-29 days'), 0
+                    UNION ALL
+                    SELECT date(d, '+1 day'), idx + 1 FROM dates WHERE idx < 29
+                 )
+                 SELECT d FROM dates ORDER BY idx ASC",
             )?;
-            let cnt = *day_counts.get(&d_str).unwrap_or(&0);
-            heatmap_30d.push(DailyStat {
-                date: d_str,
-                count: cnt,
-            });
+            let rows = stmt.query_map(params![today_str], |r| r.get::<_, String>(0))?;
+            for r in rows {
+                let d_str = r?;
+                let cnt = *day_counts.get(&d_str).unwrap_or(&0);
+                heatmap_30d.push(DailyStat {
+                    date: d_str,
+                    count: cnt,
+                });
+            }
         }
 
-        // Compute consecutive streak ending today (or yesterday if today not yet reviewed)
+        // Compute unlimited consecutive streak backwards from today (or yesterday if today is 0).
         let mut streak = 0i32;
-        for offset in 0..365 {
-            let ts = now - offset * 86_400;
-            let d_str: String = self.conn.query_row(
-                "SELECT date(?1, 'unixepoch', 'localtime')",
-                params![ts],
-                |r| r.get(0),
-            )?;
-            let cnt = *day_counts.get(&d_str).unwrap_or(&0);
-            if cnt > 0 {
-                streak += 1;
-            } else if offset == 0 {
-                continue;
-            } else {
-                break;
+        if !day_counts.is_empty() {
+            let mut sorted_dates: Vec<&String> = day_counts
+                .iter()
+                .filter(|(_, &c)| c > 0)
+                .map(|(d, _)| d)
+                .collect();
+            sorted_dates.sort_unstable_by(|a, b| b.cmp(a));
+
+            let yesterday_str: String =
+                self.conn
+                    .query_row("SELECT date(?1, '-1 day')", params![today_str], |r| {
+                        r.get(0)
+                    })?;
+
+            if let Some(&latest) = sorted_dates.first() {
+                if latest == &today_str || latest == &yesterday_str {
+                    streak = 1;
+                    let mut prev_jdn: i64 = self.conn.query_row(
+                        "SELECT CAST(julianday(?1) AS INTEGER)",
+                        params![latest],
+                        |r| r.get(0),
+                    )?;
+                    for d in sorted_dates.iter().skip(1) {
+                        let cur_jdn: i64 = self.conn.query_row(
+                            "SELECT CAST(julianday(?1) AS INTEGER)",
+                            params![*d],
+                            |r| r.get(0),
+                        )?;
+                        if prev_jdn - cur_jdn == 1 {
+                            streak += 1;
+                            prev_jdn = cur_jdn;
+                        } else if cur_jdn < prev_jdn {
+                            break;
+                        }
+                    }
+                }
             }
         }
 
@@ -1011,12 +1027,11 @@ impl Database {
         let retention_rate = if total_logs > 0 {
             (pass_logs as f64 / total_logs as f64) * 100.0
         } else {
-            100.0
+            0.0
         };
 
         Ok(DashboardStats {
             total_vocab,
-            total_kanji,
             total_lessons,
             due_count,
             new_count,
@@ -1030,117 +1045,15 @@ impl Database {
         })
     }
 
-    pub fn list_kanji(
-        &self,
-        query: &str,
-        page_filter: i32,
-        limit: i32,
-    ) -> Result<Vec<KanjiEntry>, KotoJpError> {
-        let q = query.trim();
-        let q_norm = strip_vietnamese_diacritics(q);
-        let mut sql = String::from(
-            "SELECT kanji, soumatome_index, soumatome_page, hanviet, onyomi, kunyomi, meaning_vi, stroke_count, radical, strokes_svg, level
-             FROM kanji WHERE 1=1 ",
-        );
-        if page_filter > 0 {
-            sql.push_str(&format!(" AND soumatome_page = {} ", page_filter));
-        }
-        if !q.is_empty() {
-            let safe_q = q.replace('\'', "''");
-            let safe_qn = q_norm.replace('\'', "''");
-            sql.push_str(&format!(
-                " AND (kanji LIKE '%{0}%' OR onyomi LIKE '%{0}%' OR kunyomi LIKE '%{0}%' OR LOWER(hanviet) LIKE '%{1}%' OR LOWER(meaning_vi) LIKE '%{1}%') ",
-                safe_q, safe_qn
-            ));
-        }
-        sql.push_str(" ORDER BY COALESCE(soumatome_index, 9999) ASC, kanji ASC LIMIT ?1");
-        let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map(params![limit.clamp(1, 500)], map_kanji_row)?;
-        let mut out = Vec::new();
-        for r in rows {
-            out.push(r?);
-        }
-        Ok(out)
-    }
-
-    pub fn get_kanji(&self, ch: &str) -> Result<Option<KanjiEntry>, KotoJpError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT kanji, soumatome_index, soumatome_page, hanviet, onyomi, kunyomi, meaning_vi, stroke_count, radical, strokes_svg, level
-             FROM kanji WHERE kanji = ?1",
-        )?;
-        Ok(stmt.query_row(params![ch], map_kanji_row).optional()?)
-    }
-
-    pub fn recognize_handwriting(
-        &self,
-        strokes: &[Vec<StrokePoint>],
-        limit: i32,
-    ) -> Result<Vec<HandwritingCandidate>, KotoJpError> {
-        let all = self.list_kanji("", -1, 500)?;
-        Ok(kanji_algo::recognize_kanji(
-            strokes,
-            &all,
-            limit.clamp(1, 15) as usize,
-        ))
-    }
-
-    pub fn list_confusable_pairs(&self, query: &str) -> Result<Vec<ConfusablePair>, KotoJpError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, title, category, word_a_kanji, word_a_reading, word_a_hanviet, word_a_summary, word_a_example, word_a_vocab_id,
-                    word_b_kanji, word_b_reading, word_b_hanviet, word_b_summary, word_b_example, word_b_vocab_id, tip
-             FROM confusable_pairs",
-        )?;
-        let rows = stmt.query_map([], |r| {
-            Ok(ConfusablePair {
-                id: r.get(0)?,
-                title: r.get(1)?,
-                category: r.get(2)?,
-                word_a_kanji: r.get(3)?,
-                word_a_reading: r.get(4)?,
-                word_a_hanviet: r.get(5)?,
-                word_a_summary: r.get(6)?,
-                word_a_example: r.get(7)?,
-                word_a_vocab_id: r.get(8)?,
-                word_b_kanji: r.get(9)?,
-                word_b_reading: r.get(10)?,
-                word_b_hanviet: r.get(11)?,
-                word_b_summary: r.get(12)?,
-                word_b_example: r.get(13)?,
-                word_b_vocab_id: r.get(14)?,
-                tip: r.get(15)?,
-            })
-        })?;
-
-        let q = query.trim();
-        let q_norm = strip_vietnamese_diacritics(q);
-        let mut out = Vec::new();
-        for r in rows {
-            let p = r?;
-            if q.is_empty()
-                || p.title.contains(q)
-                || strip_vietnamese_diacritics(&p.title).contains(&q_norm)
-                || strip_vietnamese_diacritics(&p.category).contains(&q_norm)
-                || p.word_a_kanji.contains(q)
-                || p.word_b_kanji.contains(q)
-                || p.word_a_reading.contains(q)
-                || p.word_b_reading.contains(q)
-                || strip_vietnamese_diacritics(&p.tip).contains(&q_norm)
-            {
-                out.push(p);
-            }
-        }
-        Ok(out)
-    }
-
     pub fn generate_quiz(
         &self,
         lesson_filter: i32,
         mode: &str,
         count: i32,
     ) -> Result<Vec<QuizQuestion>, KotoJpError> {
-        let pool = self.search_vocab("", lesson_filter, 0, 700)?;
+        let pool = self.search_vocab("", lesson_filter, 0, 1000)?;
         let all_pool = if pool.len() < 4 {
-            self.search_vocab("", -1, 0, 700)?
+            self.search_vocab("", -1, 0, 1000)?
         } else {
             pool.clone()
         };
@@ -1151,33 +1064,35 @@ impl Database {
         let mut rng = thread_rng();
         let mut candidates = pool.clone();
         candidates.shuffle(&mut rng);
-        candidates.truncate(count.clamp(1, 50) as usize);
+        let want = count.clamp(1, 50) as usize;
 
         let mut questions = Vec::new();
         for target in candidates {
+            if questions.len() >= want {
+                break;
+            }
             let mut distractors: Vec<&VocabEntry> =
                 all_pool.iter().filter(|v| v.id != target.id).collect();
             distractors.shuffle(&mut rng);
 
             match mode {
                 "reading" => {
-                    let mut opts: Vec<String> = distractors
-                        .iter()
-                        .map(|d| d.hiragana.clone())
-                        .filter(|h| h != &target.hiragana)
-                        .take(3)
-                        .collect();
-                    if opts.len() < 3 {
-                        continue;
-                    }
-                    opts.push(target.hiragana.clone());
-                    opts.shuffle(&mut rng);
+                    let opts = build_unique_options(
+                        &target.hiragana,
+                        distractors.iter().map(|d| d.hiragana.as_str()),
+                        &mut rng,
+                    );
+                    let Some(opts) = opts else { continue };
                     let idx = opts.iter().position(|x| x == &target.hiragana).unwrap_or(0) as i32;
                     questions.push(QuizQuestion {
                         vocab_id: target.id.clone(),
                         mode: "reading".to_string(),
                         prompt: target.kanji.clone(),
-                        sub_prompt: format!("Hán Việt: {}", target.hanviet),
+                        sub_prompt: if target.hanviet.is_empty() {
+                            String::new()
+                        } else {
+                            format!("Hán Việt: {}", target.hanviet)
+                        },
                         correct_answer: target.hiragana.clone(),
                         options: opts,
                         correct_index: idx,
@@ -1185,26 +1100,15 @@ impl Database {
                     });
                 }
                 "fill_blank" => {
-                    let blanked = if !target.example_jp.is_empty()
-                        && target.example_jp.contains(&target.kanji)
-                    {
-                        target.example_jp.replace(&target.kanji, "（＿＿＿）")
-                    } else if !target.example_jp.is_empty() {
-                        format!("{} — [{}]", target.example_jp, target.meaning)
-                    } else {
-                        format!("Nghĩa: {}", target.meaning)
-                    };
-                    let mut opts: Vec<String> = distractors
-                        .iter()
-                        .map(|d| d.kanji.clone())
-                        .filter(|k| k != &target.kanji)
-                        .take(3)
-                        .collect();
-                    if opts.len() < 3 {
+                    let Some(blanked) = make_fill_blank_sentence(&target) else {
                         continue;
-                    }
-                    opts.push(target.kanji.clone());
-                    opts.shuffle(&mut rng);
+                    };
+                    let opts = build_unique_options(
+                        &target.kanji,
+                        distractors.iter().map(|d| d.kanji.as_str()),
+                        &mut rng,
+                    );
+                    let Some(opts) = opts else { continue };
                     let idx = opts.iter().position(|x| x == &target.kanji).unwrap_or(0) as i32;
                     questions.push(QuizQuestion {
                         vocab_id: target.id.clone(),
@@ -1214,21 +1118,20 @@ impl Database {
                         correct_answer: target.kanji.clone(),
                         options: opts,
                         correct_index: idx,
-                        hint: format!("{} ({})", target.hiragana, target.hanviet),
+                        hint: if target.hanviet.is_empty() {
+                            target.hiragana.clone()
+                        } else {
+                            format!("{} ({})", target.hiragana, target.hanviet)
+                        },
                     });
                 }
                 "listening" => {
-                    let mut opts: Vec<String> = distractors
-                        .iter()
-                        .map(|d| d.meaning.clone())
-                        .filter(|m| m != &target.meaning)
-                        .take(3)
-                        .collect();
-                    if opts.len() < 3 {
-                        continue;
-                    }
-                    opts.push(target.meaning.clone());
-                    opts.shuffle(&mut rng);
+                    let opts = build_unique_options(
+                        &target.meaning,
+                        distractors.iter().map(|d| d.meaning.as_str()),
+                        &mut rng,
+                    );
+                    let Some(opts) = opts else { continue };
                     let idx = opts.iter().position(|x| x == &target.meaning).unwrap_or(0) as i32;
                     questions.push(QuizQuestion {
                         vocab_id: target.id.clone(),
@@ -1242,24 +1145,23 @@ impl Database {
                     });
                 }
                 _ => {
-                    // "meaning"
-                    let mut opts: Vec<String> = distractors
-                        .iter()
-                        .map(|d| d.meaning.clone())
-                        .filter(|m| m != &target.meaning)
-                        .take(3)
-                        .collect();
-                    if opts.len() < 3 {
-                        continue;
-                    }
-                    opts.push(target.meaning.clone());
-                    opts.shuffle(&mut rng);
+                    let opts = build_unique_options(
+                        &target.meaning,
+                        distractors.iter().map(|d| d.meaning.as_str()),
+                        &mut rng,
+                    );
+                    let Some(opts) = opts else { continue };
                     let idx = opts.iter().position(|x| x == &target.meaning).unwrap_or(0) as i32;
+                    let sub_prompt = if target.hanviet.is_empty() {
+                        target.hiragana.clone()
+                    } else {
+                        format!("{} · {}", target.hiragana, target.hanviet)
+                    };
                     questions.push(QuizQuestion {
                         vocab_id: target.id.clone(),
                         mode: "meaning".to_string(),
                         prompt: target.kanji.clone(),
-                        sub_prompt: format!("{} · {}", target.hiragana, target.hanviet),
+                        sub_prompt,
                         correct_answer: target.meaning.clone(),
                         options: opts,
                         correct_index: idx,
@@ -1271,7 +1173,7 @@ impl Database {
         Ok(questions)
     }
 
-    pub fn export_sync_payload(&self) -> Result<SyncPayload, KotoJpError> {
+    pub fn export_backup_json(&self) -> Result<String, KotoJpError> {
         let device_id = self.get_device_id()?;
         let exported_at = now_unix_ms();
 
@@ -1295,7 +1197,7 @@ impl Database {
                  FROM review_logs",
             )?;
             let rows = stmt.query_map([], |r| {
-                Ok(ReviewLogRecord {
+                Ok(BackupReviewLog {
                     id: r.get(0)?,
                     vocab_id: r.get(1)?,
                     rating: r.get(2)?,
@@ -1317,7 +1219,7 @@ impl Database {
                 "SELECT key, value, updated_at FROM app_settings WHERE key != 'device_id'",
             )?;
             let rows = stmt.query_map([], |r| {
-                Ok(SettingRecord {
+                Ok(BackupSetting {
                     key: r.get(0)?,
                     value: r.get(1)?,
                     updated_at: r.get(2)?,
@@ -1328,72 +1230,115 @@ impl Database {
             }
         }
 
-        Ok(SyncPayload {
+        let payload = BackupPayload {
             device_id,
             exported_at,
             cards,
             review_logs,
             settings,
-        })
+        };
+        Ok(serde_json::to_string_pretty(&payload)?)
     }
 
-    pub fn merge_sync_payload(&self, payload: &SyncPayload) -> Result<SyncResult, KotoJpError> {
+    /// Merge a `.kotojp` backup inside a single transaction while keeping `is_favorite`
+    /// independent from FSRS progress so toggling a favorite never wipes SRS history.
+    pub fn import_backup_json(&self, json_str: &str) -> Result<BackupImportResult, KotoJpError> {
+        let clean = json_str.trim_start_matches('\u{FEFF}');
+        let payload: BackupPayload = serde_json::from_str(clean)?;
         let tx = self.conn.unchecked_transaction()?;
         let mut cards_updated = 0i32;
         let mut logs_added = 0i32;
         let mut settings_updated = 0i32;
 
         for c in &payload.cards {
-            let local: Option<(i64, i32)> = tx
+            let local: Option<(i64, i32, i32, i64)> = tx
                 .query_row(
-                    "SELECT updated_at, reps FROM srs_cards WHERE vocab_id = ?1",
+                    "SELECT updated_at, reps, is_favorite, last_review FROM srs_cards WHERE vocab_id = ?1",
                     params![c.vocab_id],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                 )
                 .optional()?;
 
-            let should_apply = match local {
-                None => true,
-                Some((local_ts, local_reps)) => {
-                    c.updated_at > local_ts || (c.updated_at == local_ts && c.reps > local_reps)
+            match local {
+                None => {
+                    tx.execute(
+                        "INSERT INTO srs_cards
+                         (vocab_id, state, stability, difficulty, elapsed_days, scheduled_days, reps, lapses, due_at, last_review, is_favorite, is_mastered, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                        params![
+                            c.vocab_id,
+                            c.state,
+                            c.stability,
+                            c.difficulty,
+                            c.elapsed_days,
+                            c.scheduled_days,
+                            c.reps,
+                            c.lapses,
+                            c.due_at,
+                            c.last_review,
+                            if c.is_favorite { 1 } else { 0 },
+                            if c.is_mastered { 1 } else { 0 },
+                            c.updated_at,
+                        ],
+                    )?;
+                    cards_updated += 1;
                 }
-            };
+                Some((local_ts, local_reps, local_fav_int, local_last_review)) => {
+                    let local_fav = local_fav_int != 0;
+                    // Favorite flag merges cleanly without clobbering SRS progress:
+                    // keep favorite if either device set it, unless incoming is strictly newer AND has SRS progress.
+                    let merged_fav = local_fav || c.is_favorite;
 
-            if should_apply {
-                tx.execute(
-                    "INSERT INTO srs_cards
-                     (vocab_id, state, stability, difficulty, elapsed_days, scheduled_days, reps, lapses, due_at, last_review, is_favorite, is_mastered, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
-                     ON CONFLICT(vocab_id) DO UPDATE SET
-                       state = excluded.state,
-                       stability = excluded.stability,
-                       difficulty = excluded.difficulty,
-                       elapsed_days = excluded.elapsed_days,
-                       scheduled_days = excluded.scheduled_days,
-                       reps = excluded.reps,
-                       lapses = excluded.lapses,
-                       due_at = excluded.due_at,
-                       last_review = excluded.last_review,
-                       is_favorite = excluded.is_favorite,
-                       is_mastered = excluded.is_mastered,
-                       updated_at = excluded.updated_at",
-                    params![
-                        c.vocab_id,
-                        c.state,
-                        c.stability,
-                        c.difficulty,
-                        c.elapsed_days,
-                        c.scheduled_days,
-                        c.reps,
-                        c.lapses,
-                        c.due_at,
-                        c.last_review,
-                        if c.is_favorite { 1 } else { 0 },
-                        if c.is_mastered { 1 } else { 0 },
-                        c.updated_at,
-                    ],
-                )?;
-                cards_updated += 1;
+                    // Choose the richer/newer SRS progress independently of favorite toggles.
+                    let take_incoming_srs = if c.reps != local_reps {
+                        c.reps > local_reps || (c.last_review > local_last_review && c.state != 0)
+                    } else if c.last_review != local_last_review {
+                        c.last_review > local_last_review
+                    } else {
+                        c.updated_at > local_ts
+                    };
+
+                    if take_incoming_srs {
+                        tx.execute(
+                            "UPDATE srs_cards SET
+                               state = ?2,
+                               stability = ?3,
+                               difficulty = ?4,
+                               elapsed_days = ?5,
+                               scheduled_days = ?6,
+                               reps = ?7,
+                               lapses = ?8,
+                               due_at = ?9,
+                               last_review = ?10,
+                               is_favorite = ?11,
+                               is_mastered = ?12,
+                               updated_at = MAX(updated_at, ?13)
+                             WHERE vocab_id = ?1",
+                            params![
+                                c.vocab_id,
+                                c.state,
+                                c.stability,
+                                c.difficulty,
+                                c.elapsed_days,
+                                c.scheduled_days,
+                                c.reps,
+                                c.lapses,
+                                c.due_at,
+                                c.last_review,
+                                if merged_fav { 1 } else { 0 },
+                                if c.is_mastered { 1 } else { 0 },
+                                c.updated_at,
+                            ],
+                        )?;
+                        cards_updated += 1;
+                    } else if merged_fav != local_fav {
+                        tx.execute(
+                            "UPDATE srs_cards SET is_favorite = ?2, updated_at = MAX(updated_at, ?3) WHERE vocab_id = ?1",
+                            params![c.vocab_id, if merged_fav { 1 } else { 0 }, c.updated_at],
+                        )?;
+                        cards_updated += 1;
+                    }
+                }
             }
         }
 
@@ -1439,14 +1384,24 @@ impl Database {
         }
 
         tx.commit()?;
-        Ok(SyncResult {
-            peer_device_id: payload.device_id.clone(),
+        Ok(BackupImportResult {
             cards_merged: payload.cards.len() as i32,
             cards_updated,
             logs_added,
             settings_updated,
         })
     }
+}
+
+fn escape_like(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for c in input.chars() {
+        if matches!(c, '\\' | '%' | '_') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
 }
 
 fn append_filters(sql: &mut String, lesson_filter: i32, status_filter: i32, now: i64) {
@@ -1473,10 +1428,69 @@ fn build_fts_query(q_norm: &str, q_romaji: &str) -> String {
             terms.push(format!("{}*", clean));
         }
     }
+    if terms.is_empty() {
+        return String::new();
+    }
     if !q_romaji.is_empty() && q_romaji != q_norm && q_romaji.is_ascii() {
         return format!("({}) OR ({}*)", terms.join(" "), q_romaji);
     }
     terms.join(" ")
+}
+
+fn build_unique_options<'a>(
+    correct: &str,
+    candidates: impl Iterator<Item = &'a str>,
+    rng: &mut impl rand::Rng,
+) -> Option<Vec<String>> {
+    if correct.trim().is_empty() {
+        return None;
+    }
+    let mut seen: HashSet<String> = HashSet::new();
+    seen.insert(correct.trim().to_string());
+    let mut opts = Vec::with_capacity(4);
+    for c in candidates {
+        let trimmed = c.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if seen.insert(trimmed.to_string()) {
+            opts.push(trimmed.to_string());
+            if opts.len() == 3 {
+                break;
+            }
+        }
+    }
+    if opts.len() < 3 {
+        return None;
+    }
+    opts.push(correct.trim().to_string());
+    opts.shuffle(rng);
+    Some(opts)
+}
+
+fn make_fill_blank_sentence(target: &VocabEntry) -> Option<String> {
+    if target.example_jp.trim().is_empty() {
+        return None;
+    }
+    // 1. Exact kanji match in example sentence
+    if !target.kanji.is_empty() && target.example_jp.contains(&target.kanji) {
+        return Some(target.example_jp.replace(&target.kanji, "（＿＿＿）"));
+    }
+    // 2. Match kanji stem before okurigana/brackets (e.g. `貼ります` -> `貼`, `投票する` -> `投票`)
+    let stem: String = target
+        .kanji
+        .chars()
+        .take_while(|c| crate::japanese::is_kanji_char(*c))
+        .collect();
+    if stem.chars().count() >= 2 && target.example_jp.contains(&stem) {
+        return Some(target.example_jp.replace(&stem, "（＿＿＿）"));
+    }
+    // 3. Exact hiragana match if word is kana-only
+    if !target.hiragana.is_empty() && target.example_jp.contains(&target.hiragana) {
+        return Some(target.example_jp.replace(&target.hiragana, "（＿＿＿）"));
+    }
+    // Never leak an unblanked example sentence containing the answer.
+    None
 }
 
 fn map_vocab_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VocabEntry> {
@@ -1495,15 +1509,14 @@ fn map_vocab_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VocabEntry> {
         example_romaji: r.get(11)?,
         example_vi: r.get(12)?,
         note: r.get(13)?,
-        pitch_accent: r.get(14)?,
-        is_favorite: r.get::<_, i32>(15)? != 0,
-        is_mastered: r.get::<_, i32>(16)? != 0,
-        srs_state: CardState::from_i32(r.get(17)?),
-        due_at: r.get(18)?,
-        reps: r.get(19)?,
-        lapses: r.get(20)?,
-        stability: r.get(21)?,
-        difficulty: r.get(22)?,
+        is_favorite: r.get::<_, i32>(14)? != 0,
+        is_mastered: r.get::<_, i32>(15)? != 0,
+        srs_state: CardState::from_i32(r.get(16)?),
+        due_at: r.get(17)?,
+        reps: r.get(18)?,
+        lapses: r.get(19)?,
+        stability: r.get(20)?,
+        difficulty: r.get(21)?,
     })
 }
 
@@ -1525,20 +1538,7 @@ fn map_srs_card_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<SrsCardRecord> {
     })
 }
 
-fn map_kanji_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<KanjiEntry> {
-    let strokes_json: String = r.get(9)?;
-    let strokes_svg: Vec<String> = serde_json::from_str(&strokes_json).unwrap_or_default();
-    Ok(KanjiEntry {
-        kanji: r.get(0)?,
-        soumatome_index: r.get(1)?,
-        soumatome_page: r.get(2)?,
-        hanviet: r.get(3)?,
-        onyomi: r.get(4)?,
-        kunyomi: r.get(5)?,
-        meaning_vi: r.get(6)?,
-        stroke_count: r.get(7)?,
-        radical: r.get(8)?,
-        strokes_svg,
-        level: r.get(10)?,
-    })
+/// Expose furigana helper internally so tests/UI share identical logic.
+pub fn furigana_for(surface: &str, reading: &str) -> Vec<crate::models::RubySegment> {
+    parse_furigana(surface, reading)
 }

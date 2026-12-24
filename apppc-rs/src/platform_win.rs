@@ -4,7 +4,7 @@ use kotojp_ui::platform::{PlatformBridge, PlatformEvent, UpdateAvailableInfo, Up
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
-fn is_dir_writable(dir: &PathBuf) -> bool {
+fn is_dir_writable(dir: &Path) -> bool {
     if std::fs::create_dir_all(dir).is_err() {
         return false;
     }
@@ -18,15 +18,15 @@ fn is_dir_writable(dir: &PathBuf) -> bool {
 }
 
 /// Resolve the portable data directory (`kotojp_data/` next to the executable,
-/// with LocalAppData and Temp fallbacks) and silently migrate any legacy v2 DB.
+/// with LocalAppData and Temp fallbacks) and silently migrate any legacy v2 DB + WAL/SHM.
 pub fn resolve_data_dir() -> PathBuf {
     if let Ok(exe) = std::env::current_exe()
         && let Some(parent) = exe.parent()
     {
         let target = parent.join("kotojp_data");
-        let legacy = parent.join("nihongo_data");
-        migrate_legacy_dir(&legacy, &target);
         if is_dir_writable(&target) {
+            let legacy = parent.join("nihongo_data");
+            migrate_legacy_dir(&legacy, &target);
             return target;
         }
     }
@@ -43,12 +43,21 @@ pub fn resolve_data_dir() -> PathBuf {
     tmp
 }
 
-/// One-time non-destructive copy of legacy DB (`nihongo.db`) -> `kotojp.db` so existing learners never lose progress.
+/// One-time non-destructive copy of legacy DB (`nihongo.db` + `-wal`/`-shm`) -> `kotojp.db`.
 fn migrate_legacy_dir(legacy_dir: &Path, new_dir: &Path) {
     let legacy_db = legacy_dir.join("nihongo.db");
     let new_db = new_dir.join("kotojp.db");
     if legacy_db.exists() && !new_db.exists() && std::fs::create_dir_all(new_dir).is_ok() {
-        let _ = std::fs::copy(&legacy_db, &new_db);
+        for (src_name, dst_name) in [
+            ("nihongo.db", "kotojp.db"),
+            ("nihongo.db-wal", "kotojp.db-wal"),
+            ("nihongo.db-shm", "kotojp.db-shm"),
+        ] {
+            let src = legacy_dir.join(src_name);
+            if src.exists() {
+                let _ = std::fs::copy(&src, new_dir.join(dst_name));
+            }
+        }
     }
 }
 
@@ -57,10 +66,16 @@ struct TtsRequest {
     rate: f32,
 }
 
+#[derive(Default)]
+struct TtsGuard {
+    shutting_down: bool,
+    active_child: Option<std::process::Child>,
+}
+
 #[derive(Clone)]
 pub struct WindowsShutdownHandle {
     tts_tx: Arc<Mutex<Option<mpsc::Sender<TtsRequest>>>>,
-    active_tts_child: Arc<Mutex<Option<std::process::Child>>>,
+    tts_state: Arc<Mutex<TtsGuard>>,
 }
 
 impl WindowsShutdownHandle {
@@ -69,11 +84,12 @@ impl WindowsShutdownHandle {
         if let Ok(mut tx) = self.tts_tx.lock() {
             tx.take();
         }
-        if let Ok(mut child_slot) = self.active_tts_child.lock()
-            && let Some(mut ch) = child_slot.take()
-        {
-            let _ = ch.kill();
-            let _ = ch.wait();
+        if let Ok(mut st) = self.tts_state.lock() {
+            st.shutting_down = true;
+            if let Some(mut ch) = st.active_child.take() {
+                let _ = ch.kill();
+                let _ = ch.wait();
+            }
         }
     }
 }
@@ -90,13 +106,13 @@ pub struct WindowsPlatformBridge {
 
 impl WindowsPlatformBridge {
     pub fn new(ev_tx: mpsc::Sender<PlatformEvent>, ev_rx: mpsc::Receiver<PlatformEvent>) -> Self {
-        let (sig_tx, sig_rx) = async_channel::unbounded();
+        let (sig_tx, sig_rx) = async_channel::bounded(1);
         Self {
             rt: OnceLock::new(),
             updater: Arc::new(UpdaterState::default()),
             shutdown: WindowsShutdownHandle {
                 tts_tx: Arc::new(Mutex::new(None)),
-                active_tts_child: Arc::new(Mutex::new(None)),
+                tts_state: Arc::new(Mutex::new(TtsGuard::default())),
             },
             ev_tx,
             ev_rx: Mutex::new(ev_rx),
@@ -121,12 +137,17 @@ impl WindowsPlatformBridge {
 
     fn ensure_tts_sender(&self) -> Option<mpsc::Sender<TtsRequest>> {
         let mut guard = self.shutdown.tts_tx.lock().ok()?;
+        if let Ok(st) = self.shutdown.tts_state.lock()
+            && st.shutting_down
+        {
+            return None;
+        }
         if let Some(tx) = guard.as_ref() {
             return Some(tx.clone());
         }
         let (tts_tx, tts_rx) = mpsc::channel::<TtsRequest>();
-        let child_slot = Arc::clone(&self.shutdown.active_tts_child);
-        std::thread::spawn(move || tts_worker_loop(tts_rx, child_slot));
+        let tts_state = Arc::clone(&self.shutdown.tts_state);
+        std::thread::spawn(move || tts_worker_loop(tts_rx, tts_state));
         *guard = Some(tts_tx.clone());
         Some(tts_tx)
     }
@@ -138,48 +159,57 @@ impl Drop for WindowsPlatformBridge {
     }
 }
 
-fn tts_worker_loop(
-    rx: mpsc::Receiver<TtsRequest>,
-    child_slot: Arc<Mutex<Option<std::process::Child>>>,
-) {
+fn tts_worker_loop(rx: mpsc::Receiver<TtsRequest>, tts_state: Arc<Mutex<TtsGuard>>) {
     while let Ok(mut req) = rx.recv() {
         while let Ok(newer) = rx.try_recv() {
             req = newer;
         }
-        if let Ok(mut slot) = child_slot.lock()
-            && let Some(mut ch) = slot.take()
-        {
-            let _ = ch.kill();
-            let _ = ch.wait();
+        // Reap any previous child before spawning a new one.
+        if let Ok(mut st) = tts_state.lock() {
+            if st.shutting_down {
+                break;
+            }
+            if let Some(mut ch) = st.active_child.take() {
+                let _ = ch.kill();
+                let _ = ch.wait();
+            }
         }
         #[cfg(target_os = "windows")]
         {
             use std::os::windows::process::CommandExt;
-            let sapi_rate = if req.rate < 0.85 { -3 } else { 0 };
-            let escaped = req.text.replace('\'', "''");
-            let ps = format!(
-                "Add-Type -AssemblyName System.Speech; \
-                 $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \
-                 $jp = $s.GetInstalledVoices() | Where-Object {{ $_.VoiceInfo.Culture.Name -like 'ja*' }} | Select-Object -First 1; \
-                 if ($jp) {{ $s.SelectVoice($jp.VoiceInfo.Name) }}; \
-                 $s.Rate = {}; \
-                 $s.Speak('{}');",
-                sapi_rate, escaped
-            );
-            if let Ok(child) = std::process::Command::new("powershell.exe")
-                .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
-                .creation_flags(0x08000000)
-                .spawn()
-                && let Ok(mut slot) = child_slot.lock()
-            {
-                *slot = Some(child);
+            let sapi_rate = if req.rate < 0.85 { "-3" } else { "0" };
+            // Pass user/dataset text strictly through environment variables — zero string interpolation!
+            let ps = "\
+Add-Type -AssemblyName System.Speech; \
+$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \
+$jp = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like 'ja*' } | Select-Object -First 1; \
+if ($jp) { $s.SelectVoice($jp.VoiceInfo.Name) }; \
+$s.Rate = [int]$env:KOTOJP_TTS_RATE; \
+$s.Speak($env:KOTOJP_TTS_TEXT);";
+
+            let mut cmd = std::process::Command::new("powershell.exe");
+            cmd.args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", ps])
+                .env("KOTOJP_TTS_TEXT", &req.text)
+                .env("KOTOJP_TTS_RATE", sapi_rate)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .creation_flags(0x08000000);
+
+            if let Ok(mut st) = tts_state.lock() {
+                if st.shutting_down {
+                    break;
+                }
+                if let Ok(child) = cmd.spawn() {
+                    st.active_child = Some(child);
+                }
             }
         }
         #[cfg(not(target_os = "windows"))]
         let _ = req;
     }
-    if let Ok(mut slot) = child_slot.lock()
-        && let Some(mut ch) = slot.take()
+
+    if let Ok(mut st) = tts_state.lock()
+        && let Some(mut ch) = st.active_child.take()
     {
         let _ = ch.kill();
         let _ = ch.wait();
@@ -212,7 +242,7 @@ impl PlatformBridge for WindowsPlatformBridge {
             return Ok(None);
         };
         std::fs::write(&path, content.as_bytes())
-            .map_err(|e| format!("Không thể ghi file sao lưu: {}", e))?;
+            .map_err(|e| format!("Không thể ghi tệp sao lưu: {}", e))?;
         Ok(Some(path.display().to_string()))
     }
 
@@ -224,7 +254,7 @@ impl PlatformBridge for WindowsPlatformBridge {
             return Ok(None);
         };
         let content = std::fs::read_to_string(&path)
-            .map_err(|e| format!("Không thể đọc file sao lưu: {}", e))?;
+            .map_err(|e| format!("Không thể đọc tệp sao lưu: {}", e))?;
         let name = path
             .file_name()
             .and_then(|n| n.to_str())
@@ -278,16 +308,6 @@ impl PlatformBridge for WindowsPlatformBridge {
                 let _ = tx.send(PlatformEvent::UpdateInstallError(err));
                 let _ = sig.try_send(());
             }
-        });
-    }
-
-    fn trigger_lan_sync_peer(&self, core: Arc<KotoJpCore>, peer_addr: String) {
-        let tx = self.ev_tx.clone();
-        let sig = self.sig_tx.clone();
-        std::thread::spawn(move || {
-            let res = core.sync_with_peer(peer_addr).map_err(|e| e.to_string());
-            let _ = tx.send(PlatformEvent::LanSyncDone(res));
-            let _ = sig.try_send(());
         });
     }
 

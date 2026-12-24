@@ -61,8 +61,8 @@ venv/
 scripts/.cache/
 
 # --- Raw Copyrighted Textbook Inputs (Local Reference Only) ---
-anh/
 picturesource/
+remakefile/
 *.pdf
 
 # --- OS & Editor Artifacts ---

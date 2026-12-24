@@ -3,14 +3,11 @@
 KotoJP Design System Icon & Asset Generator.
 Generates:
   1. Individual 24x24 rounded-stroke UI SVG files in shared-design/icons/
-  2. PC Windows icons (icon.ico, PNGs, tray-icon.png/ico) in apppc-rs/icons/
+  2. PC Windows icon (icon.ico) in apppc-rs/icons/
   3. Android Adaptive Icons (mipmap-anydpi-v26, background/foreground/monochrome XMLs,
      mipmap-* fallback PNGs, and drawable/ic_ui_*.xml VectorDrawables) in appandroid-kt/
 """
 
-import json
-import math
-import os
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -61,16 +58,6 @@ UI_ICONS = {
         '<path d="M15 15l6 6"/>',
         '<path d="M4 4l5 5"/>'
     ],
-    "flip": [
-        '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/>',
-        '<path d="M21 3v5h-5"/>',
-        '<path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>',
-        '<path d="M3 21v-5h5"/>'
-    ],
-    "pen": [
-        '<path d="M12 20h9"/>',
-        '<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>'
-    ],
     "sync": [
         '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>',
         '<path d="M3 3v5h5"/>',
@@ -94,34 +81,8 @@ UI_ICONS = {
     "check": [
         '<path d="M20 6L9 17l-5-5"/>'
     ],
-    "copy": [
-        '<rect x="9" y="9" width="13" height="13" rx="2"/>',
-        '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'
-    ],
-    "compare": [
-        '<path d="M16 3h5v5"/>',
-        '<path d="M8 3H3v5"/>',
-        '<path d="M12 22v-8.3a4 4 0 0 0-1.17-2.83L3 3"/>',
-        '<path d="M15 9l6-6"/>'
-    ],
     "flame": [
         '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'
-    ],
-    "qr": [
-        '<rect x="3" y="3" width="7" height="7" rx="1"/>',
-        '<rect x="14" y="3" width="7" height="7" rx="1"/>',
-        '<rect x="3" y="14" width="7" height="7" rx="1"/>',
-        '<path d="M14 14h3v3h-3z"/>',
-        '<path d="M17 17h4v4h-4z"/>',
-        '<path d="M14 21h1"/>',
-        '<path d="M21 14v1"/>'
-    ],
-    "keyboard": [
-        '<rect x="2" y="4" width="20" height="16" rx="2"/>',
-        '<path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/>'
-    ],
-    "chevron-left": [
-        '<path d="M15 18l-6-6 6-6"/>'
     ],
     "chevron-right": [
         '<path d="M9 18l6-6-6-6"/>'
@@ -142,22 +103,6 @@ UI_ICONS = {
         '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
         '<path d="M17 8l-5-5-5 5"/>',
         '<path d="M12 3v12"/>'
-    ],
-    "trash": [
-        '<path d="M3 6h18"/>',
-        '<path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>',
-        '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'
-    ],
-    "sliders": [
-        '<path d="M4 21v-7"/>',
-        '<path d="M4 10V3"/>',
-        '<path d="M12 21v-9"/>',
-        '<path d="M12 8V3"/>',
-        '<path d="M20 21v-5"/>',
-        '<path d="M20 12V3"/>',
-        '<path d="M1 14h6"/>',
-        '<path d="M9 8h6"/>',
-        '<path d="M17 16h6"/>'
     ]
 }
 
@@ -173,13 +118,7 @@ def write_ui_svgs():
             f"  {inner}\n"
             "</svg>\n"
         )
-        (ICONS_DIR / f"{name}.svg").write_text(svg, encoding="utf-8")
-
-    # Save JSON manifest for frontend/codegen consumption
-    (ICONS_DIR / "manifest.json").write_text(
-        json.dumps({"viewBox": "0 0 24 24", "icons": UI_ICONS}, indent=2),
-        encoding="utf-8",
-    )
+        (ICONS_DIR / f"{name}.svg").write_text(svg, encoding="utf-8", newline="\n")
 
 
 def svg_elem_to_android_paths(elem: str) -> list[str]:
@@ -261,7 +200,7 @@ def write_android_vector_ui_icons():
             + "\n".join(path_nodes)
             + "\n</vector>\n"
         )
-        (drawable_dir / f"ic_ui_{android_name}.xml").write_text(xml, encoding="utf-8")
+        (drawable_dir / f"ic_ui_{android_name}.xml").write_text(xml, encoding="utf-8", newline="\n")
 
 
 def lerp_color(c1, c2, t):
@@ -355,8 +294,6 @@ def render_app_icon(size: int, round_mask: bool = False, rounded_rect: bool = Tr
     for i in range(25):
         t = i / 24.0
         x = (24 + 60 * t) * scale
-        y = (33 + 4 * 4 * t * (1 - t)) * scale  # gentle downward sag in center then upward tips
-        # Actually curve slightly upward at ends: y = 37 - 4*4*t*(1-t) -> Wait, SVG Q54,37 from 33 means center dips to 35
         y = (33 + 2.5 * (4 * t * (1 - t))) * scale
         kasagi_pts.append((x, y))
     for i in range(24, -1, -1):
@@ -409,15 +346,6 @@ def generate_pc_icons():
     base_256 = render_app_icon(256, round_mask=False, rounded_rect=True)
     ico_sizes = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
     base_256.save(PC_ICONS_DIR / "icon.ico", format="ICO", sizes=ico_sizes)
-
-    for fname, sz in [("32x32.png", 32), ("128x128.png", 128), ("128x128@2x.png", 256), ("icon.png", 512)]:
-        render_app_icon(sz, round_mask=False, rounded_rect=True).save(PC_ICONS_DIR / fname, format="PNG")
-
-    # System Tray icon
-    tray_32 = render_app_icon(32, tray=True)
-    tray_32.save(PC_ICONS_DIR / "tray-icon.png", format="PNG")
-    tray_64 = render_app_icon(64, tray=True)
-    tray_64.save(PC_ICONS_DIR / "tray-icon.ico", format="ICO", sizes=[(16, 16), (24, 24), (32, 32), (48, 48)])
 
 
 def generate_android_icons():

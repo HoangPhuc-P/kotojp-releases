@@ -1,14 +1,16 @@
 use std::path::PathBuf;
 
 fn main() {
-    let config_path = PathBuf::from("../release.config.json");
+    let manifest_dir =
+        PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR not set"));
+    let config_path = manifest_dir.join("../release.config.json");
     println!("cargo:rerun-if-changed={}", config_path.display());
     println!("cargo:rerun-if-env-changed=KOTOJP_GITHUB_REPO");
     println!("cargo:rerun-if-env-changed=KOTOJP_UPDATE_PUBKEY");
 
-    let raw = std::fs::read_to_string(&config_path).expect("Failed to read ../release.config.json");
+    let raw = std::fs::read_to_string(&config_path).expect("Failed to read release.config.json");
     let cfg: serde_json::Value =
-        serde_json::from_str(&raw).expect("Invalid JSON in ../release.config.json");
+        serde_json::from_str(&raw).expect("Invalid JSON in release.config.json");
 
     let repo = std::env::var("KOTOJP_GITHUB_REPO")
         .ok()
@@ -33,13 +35,21 @@ fn main() {
     println!("cargo:rustc-env=KOTOJP_GITHUB_REPO={}", repo);
     println!("cargo:rustc-env=KOTOJP_UPDATE_PUBKEY={}", pubkey);
 
-    #[cfg(windows)]
-    {
-        println!("cargo:rerun-if-changed=icons/icon.ico");
-        let mut res = winres::WindowsResource::new();
-        res.set_icon("icons/icon.ico");
-        res.set("ProductName", "KotoJP");
-        res.set("FileDescription", "KotoJP - Ứng dụng học tiếng Nhật");
-        let _ = res.compile();
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        let icon_path = manifest_dir.join("icons/icon.ico");
+        println!("cargo:rerun-if-changed={}", icon_path.display());
+        #[cfg(windows)]
+        {
+            let mut res = winres::WindowsResource::new();
+            res.set_icon(&icon_path.to_string_lossy());
+            res.set("ProductName", "KotoJP");
+            res.set(
+                "FileDescription",
+                "KotoJP - Offline Japanese Learning Studio",
+            );
+            if let Err(err) = res.compile() {
+                panic!("Failed to compile Windows icon/version resources: {err}");
+            }
+        }
     }
 }

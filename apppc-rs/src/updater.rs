@@ -7,8 +7,15 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
+
+static SHUTDOWN_HOOK: OnceLock<crate::platform_win::WindowsShutdownHandle> = OnceLock::new();
+
+pub fn register_shutdown_hook(handle: crate::platform_win::WindowsShutdownHandle) {
+    let _ = SHUTDOWN_HOOK.set(handle);
+}
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const GITHUB_REPO: &str = env!("KOTOJP_GITHUB_REPO");
@@ -94,6 +101,7 @@ struct CachedUpdaterData {
 #[derive(Default)]
 pub struct UpdaterState {
     inner: Mutex<CachedUpdaterData>,
+    in_flight: AtomicBool,
 }
 
 /// Remove leftover `.bak` executable and temporary update directory from a prior self-update.
@@ -134,18 +142,36 @@ pub fn validate_https_github_url(url_str: &str, repo: &str) -> Result<reqwest::U
         return Err(format!("Từ chối tên miền không tin cậy: {}", host));
     }
 
-    if host == "github.com" {
+    let lower_path = parsed.path().to_ascii_lowercase();
+    if parsed.username() != "" || parsed.password().is_some() {
+        return Err("Từ chối URL chứa thông tin xác thực không hợp lệ.".into());
+    }
+    if let Some(port) = parsed.port()
+        && port != 443
+    {
+        return Err("Chỉ cho phép cổng HTTPS 443.".into());
+    }
+    if lower_path.contains("..") || lower_path.contains("%2e%2e") {
+        return Err("Từ chối đường dẫn chứa ký tự điều hướng không an toàn.".into());
+    }
+
+    if host == "api.github.com" {
+        let expected_prefix = format!("/repos/{}/", repo.to_ascii_lowercase());
+        if !lower_path.starts_with(&expected_prefix) {
+            return Err(
+                "Đường dẫn API trên api.github.com không thuộc repo phát hành chính thức.".into(),
+            );
+        }
+    } else if host == "github.com" {
         let expected_prefix = format!("/{}/releases/download/", repo.to_ascii_lowercase());
-        let actual_path = parsed.path().to_ascii_lowercase();
-        if !actual_path.starts_with(&expected_prefix) {
+        if !lower_path.starts_with(&expected_prefix) {
             return Err(
                 "Đường dẫn tải trên github.com không thuộc repo phát hành chính thức.".into(),
             );
         }
     } else if host == "raw.githubusercontent.com" {
         let expected_prefix = format!("/{}/updater-metadata/", repo.to_ascii_lowercase());
-        let actual_path = parsed.path().to_ascii_lowercase();
-        if !actual_path.starts_with(&expected_prefix) {
+        if !lower_path.starts_with(&expected_prefix) {
             return Err(
                 "Đường dẫn metadata trên raw.githubusercontent.com không thuộc nhánh updater-metadata chính thức.".into(),
             );
@@ -308,7 +334,7 @@ fn build_http_client(repo: &str) -> Result<reqwest::Client, String> {
         .https_only(true)
         .redirect(redirect_policy)
         .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(180))
+        .read_timeout(Duration::from_secs(60))
         .user_agent(format!("KotoJP-Desktop/{}", CURRENT_VERSION))
         .build()
         .map_err(|e| format!("Không thể khởi tạo HTTP client: {}", e))
@@ -537,7 +563,7 @@ pub fn extract_windows_zip_safe(
             .map_err(|e| format!("Lỗi đọc mục trong gói ZIP: {}", e))?;
 
         let raw_name = entry.name().to_string();
-        if raw_name.contains('\\') && raw_name.starts_with('\\') {
+        if raw_name.starts_with('\\') || raw_name.starts_with('/') {
             return Err("Gói ZIP chứa đường dẫn tuyệt đối không an toàn.".into());
         }
         let Some(rel_path) = entry.enclosed_name().map(|p| p.to_path_buf()) else {
@@ -635,7 +661,12 @@ async fn fetch_signed_manifest_and_sig(
             download_small_asset(client, &m_url, repo, MAX_MANIFEST_BYTES).await,
             download_small_asset(client, &s_url, repo, MAX_SIG_BYTES).await,
         ) {
-            return Ok((m_bytes, s_bytes));
+            // Only accept metadata whose tag matches the current GitHub release.
+            if let Ok(parsed) = serde_json::from_slice::<ReleaseManifest>(&m_bytes)
+                && parsed.tag == *tag
+            {
+                return Ok((m_bytes, s_bytes));
+            }
         }
     }
 
@@ -698,13 +729,10 @@ fn emit_progress(
 fn get_authenticode_status(path: &Path) -> Option<String> {
     use std::os::windows::process::CommandExt;
 
-    let escaped = path.to_string_lossy().replace('\'', "''");
-    let ps = format!(
-        "(Get-AuthenticodeSignature -LiteralPath '{}').Status.ToString()",
-        escaped
-    );
+    let ps = "(Get-AuthenticodeSignature -LiteralPath $env:KOTOJP_CHECK_EXE).Status.ToString()";
     let mut cmd = std::process::Command::new("powershell.exe");
-    cmd.args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
+    cmd.args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", ps])
+        .env("KOTOJP_CHECK_EXE", path)
         .creation_flags(0x08000000);
     let out = cmd.output().ok()?;
     if !out.status.success() {
@@ -738,8 +766,8 @@ fn verify_authenticode_if_current_signed(
 fn run_preflight_self_test(new_exe: &Path) -> Result<(), String> {
     let mut cmd = std::process::Command::new(new_exe);
     cmd.arg("--self-test")
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
 
     #[cfg(windows)]
     {
@@ -758,6 +786,7 @@ fn run_preflight_self_test(new_exe: &Path) -> Result<(), String> {
             Ok(None) => {
                 if Instant::now() >= deadline {
                     let _ = child.kill();
+                    let _ = child.wait();
                     return Err("Kiểm tra bản mới (--self-test) bị quá thời gian.".into());
                 }
                 std::thread::sleep(Duration::from_millis(100));
@@ -830,13 +859,16 @@ try {
             Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $targetDir $_.Name) -Force -ErrorAction SilentlyContinue
         }
     }
-    Start-Process -FilePath $TargetExe
+    # Relaunch KotoJP non-elevated when possible via explorer.exe
+    if (Test-Path -LiteralPath $TargetExe) {
+        Start-Process -FilePath "explorer.exe" -ArgumentList ('"' + $TargetExe + '"')
+    }
 } catch {
     if ($movedOld -and (Test-Path -LiteralPath $bakExe) -and -not (Test-Path -LiteralPath $TargetExe)) {
         Move-Item -LiteralPath $bakExe -Destination $TargetExe -Force -ErrorAction SilentlyContinue
     }
     if (Test-Path -LiteralPath $TargetExe) {
-        Start-Process -FilePath $TargetExe
+        Start-Process -FilePath "explorer.exe" -ArgumentList ('"' + $TargetExe + '"')
     }
     exit 1
 }
@@ -849,27 +881,31 @@ try {
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_default();
     if needs_elevation {
-        let sq = |p: &Path| p.to_string_lossy().replace('\'', "''");
-        let sq_s = |s: &str| s.replace('\'', "''");
-        let ps_elevate = format!(
-            "Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File','{}','-TargetExe','{}','-NewExe','{}','-TargetPid','{}','-CompanionDir','{}') -Verb RunAs",
-            sq(&script_path),
-            sq(target_exe),
-            sq(new_exe),
-            pid_str,
-            sq_s(&comp_str)
-        );
-        std::process::Command::new("powershell.exe")
+        // Pass every path strictly via environment variables & quote with [char]34 so spaces in
+        // paths (e.g. C:\Program Files\...) never split or break PowerShell parsing.
+        let ps_elevate = "\
+$q = [char]34; \
+$argStr = \"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $q$($env:KOTOJP_UPD_SCRIPT)$q -TargetExe $q$($env:KOTOJP_UPD_TARGET)$q -NewExe $q$($env:KOTOJP_UPD_NEW)$q -TargetPid $($env:KOTOJP_UPD_PID) -CompanionDir $q$($env:KOTOJP_UPD_COMP)$q\"; \
+try { Start-Process -FilePath 'powershell.exe' -ArgumentList $argStr -Verb RunAs -ErrorAction Stop | Out-Null } catch { exit 1223 }";
+        let status = std::process::Command::new("powershell.exe")
             .args([
                 "-NoProfile",
                 "-WindowStyle",
                 "Hidden",
                 "-Command",
-                &ps_elevate,
+                ps_elevate,
             ])
+            .env("KOTOJP_UPD_SCRIPT", &script_path)
+            .env("KOTOJP_UPD_TARGET", target_exe)
+            .env("KOTOJP_UPD_NEW", new_exe)
+            .env("KOTOJP_UPD_PID", &pid_str)
+            .env("KOTOJP_UPD_COMP", &comp_str)
             .creation_flags(0x08000000)
-            .spawn()
+            .status()
             .map_err(|e| format!("Không thể khởi chạy tiến trình cập nhật (UAC): {}", e))?;
+        if !status.success() {
+            return Err("Đã hủy quyền quản trị (UAC) — quá trình cập nhật bị dừng.".into());
+        }
     } else {
         std::process::Command::new("powershell.exe")
             .args([
@@ -907,11 +943,27 @@ fn spawn_atomic_swap_helper(
     Err("Tự động cài đặt bản cập nhật chỉ hỗ trợ trên Windows.".into())
 }
 
+struct InFlightGuard<'a>(&'a AtomicBool);
+impl Drop for InFlightGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
 pub async fn download_and_apply_update(
-    core: Arc<KotoJpCore>,
+    _core: Arc<KotoJpCore>,
     updater: &UpdaterState,
     on_progress: Arc<dyn Fn(UpdateProgressEvent) + Send + Sync>,
 ) -> Result<(), String> {
+    if updater
+        .in_flight
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("Đang có một tiến trình cập nhật khác đang chạy.".into());
+    }
+    let _in_flight_guard = InFlightGuard(&updater.in_flight);
+
     let update = {
         let guard = updater
             .inner
@@ -927,6 +979,15 @@ pub async fn download_and_apply_update(
         return Err("Bạn đang sử dụng phiên bản mới nhất rồi.".into());
     }
 
+    // Reject any path separators or traversal segments in manifest filename (defense in depth).
+    if update.filename.is_empty()
+        || update.filename.contains('/')
+        || update.filename.contains('\\')
+        || update.filename.contains("..")
+    {
+        return Err("Tên tệp cập nhật trong manifest không hợp lệ.".into());
+    }
+
     let update_dir = std::env::temp_dir().join("kotojp-update");
     if update_dir.exists() {
         let _ = std::fs::remove_dir_all(&update_dir);
@@ -935,6 +996,11 @@ pub async fn download_and_apply_update(
         .map_err(|e| format!("Không tạo được thư mục tạm cập nhật: {}", e))?;
 
     check_disk_space(&update_dir, update.size)?;
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(parent) = exe.parent()
+    {
+        check_disk_space(parent, update.size)?;
+    }
 
     let part_path = update_dir.join(format!("{}.part", update.filename));
     let final_new_path = update_dir.join(&update.filename);
@@ -1077,7 +1143,9 @@ pub async fn download_and_apply_update(
         "Đang cài đặt và khởi động lại KotoJP...",
     );
 
-    let _ = core.stop_lan_sync_server();
+    if let Some(hook) = SHUTDOWN_HOOK.get() {
+        hook.shutdown();
+    }
     let needs_elevation = !is_parent_writable(&current_exe);
     spawn_atomic_swap_helper(
         &update_dir,
@@ -1155,6 +1223,34 @@ mod tests {
         assert!(
             validate_https_github_url(
                 "https://github.com/other/repo/releases/download/v1.0.0/KotoJP.exe",
+                "HoangPhuc-P/kotojp-releases"
+            )
+            .is_err()
+        );
+        assert!(
+            validate_https_github_url(
+                "https://api.github.com/repos/other/repo/releases/latest",
+                "HoangPhuc-P/kotojp-releases"
+            )
+            .is_err()
+        );
+        assert!(
+            validate_https_github_url(
+                "https://github.com/HoangPhuc-P/kotojp-releases/releases/download/../../other/repo/a.zip",
+                "HoangPhuc-P/kotojp-releases"
+            )
+            .is_err()
+        );
+        assert!(
+            validate_https_github_url(
+                "https://user:pass@api.github.com/repos/HoangPhuc-P/kotojp-releases/releases/latest",
+                "HoangPhuc-P/kotojp-releases"
+            )
+            .is_err()
+        );
+        assert!(
+            validate_https_github_url(
+                "https://api.github.com:8443/repos/HoangPhuc-P/kotojp-releases/releases/latest",
                 "HoangPhuc-P/kotojp-releases"
             )
             .is_err()

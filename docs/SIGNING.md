@@ -114,4 +114,4 @@ Configure these secrets under **Settings -> Secrets and variables -> Actions** i
    git tag vX.Y.Z
    git push origin main --tags
    ```
-4. `.github/workflows/release.yml` automatically validates version sync & secrets, runs tests and `--self-test`, verifies APK signing (`apksigner verify`), packages `KotoJP-windows-x64.zip`, publishes Ed25519-signed `manifest.json` & `.sig` to `updater-metadata`, and publishes a clean 2-asset GitHub Release (`KotoJP-windows-x64.zip` + `KotoJP-android.apk`, keeping `.aab` as a workflow artifact).
+4. `.github/workflows/release.yml` automatically validates version sync & secrets, runs tests and `--self-test`, verifies APK signing (`apksigner verify`), packages `KotoJP-windows-x64.zip`, publishes Ed25519-signed `manifest.json` & `.sig` to `updater-metadata`, and publishes a **4-asset GitHub Release** (`KotoJP-windows-x64.zip`, `KotoJP-android.apk`, `manifest.json`, `manifest.json.sig`; keeping `.aab` as a workflow artifact).

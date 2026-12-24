@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synchronize or validate KotoJP versions across release.config.json, Rust, Tauri, and Android."""
+"""Synchronize or validate KotoJP versions across release.config.json, Rust crates, and Android."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ import sys
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RELEASE_CFG = REPO_ROOT / "release.config.json"
+CORE_CARGO_TOML = REPO_ROOT / "kotojp-core" / "Cargo.toml"
+UI_CARGO_TOML = REPO_ROOT / "kotojp-ui" / "Cargo.toml"
 CARGO_TOML = REPO_ROOT / "apppc-rs" / "Cargo.toml"
 ANDROID_GRADLE = REPO_ROOT / "appandroid-kt" / "app" / "build.gradle.kts"
 
@@ -25,13 +27,15 @@ def parse_semver(v: str) -> tuple[int, int, int]:
     return int(m.group(1)), int(m.group(2)), int(m.group(3))
 
 
+def _read_cargo_ver(path: Path) -> str:
+    m = re.search(r'^version\s*=\s*"([^"]+)"', path.read_text(encoding="utf-8"), re.MULTILINE)
+    if not m:
+        raise ValueError(f"Could not find version in {path}")
+    return m.group(1)
+
+
 def read_versions() -> dict[str, str | int]:
     cfg = json.loads(RELEASE_CFG.read_text(encoding="utf-8"))
-    cargo_txt = CARGO_TOML.read_text(encoding="utf-8")
-    cargo_m = re.search(r'^version\s*=\s*"([^"]+)"', cargo_txt, re.MULTILINE)
-    if not cargo_m:
-        raise ValueError("Could not find version in Cargo.toml")
-
     gradle_txt = ANDROID_GRADLE.read_text(encoding="utf-8")
     vc_m = re.search(r"^\s*versionCode\s*=\s*(\d+)", gradle_txt, re.MULTILINE)
     vn_m = re.search(r'^\s*versionName\s*=\s*"([^"]+)"', gradle_txt, re.MULTILINE)
@@ -43,7 +47,9 @@ def read_versions() -> dict[str, str | int]:
         "config_android_code": int(cfg.get("android_version_code", 0)),
         "config_pubkey": str(cfg.get("update_public_key_ed25519", "")),
         "config_repo": str(cfg.get("github_repo", "")),
-        "cargo_version": cargo_m.group(1),
+        "core_version": _read_cargo_ver(CORE_CARGO_TOML),
+        "ui_version": _read_cargo_ver(UI_CARGO_TOML),
+        "cargo_version": _read_cargo_ver(CARGO_TOML),
         "android_version": vn_m.group(1),
         "android_code": int(vc_m.group(1)),
     }
@@ -53,7 +59,9 @@ def check_sync(tag: str | None = None) -> int:
     info = read_versions()
     versions = {
         "release.config.json": info["config_version"],
-        "Cargo.toml": info["cargo_version"],
+        "kotojp-core/Cargo.toml": info["core_version"],
+        "kotojp-ui/Cargo.toml": info["ui_version"],
+        "apppc-rs/Cargo.toml": info["cargo_version"],
         "build.gradle.kts": info["android_version"],
     }
     errors: list[str] = []
@@ -99,18 +107,19 @@ def apply_version(new_version: str, new_code: int) -> None:
     cfg["version"] = new_version
     cfg["android_version_code"] = new_code
     RELEASE_CFG.write_text(
-        json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )
 
-    cargo_txt = CARGO_TOML.read_text(encoding="utf-8")
-    cargo_txt = re.sub(
-        r'^(version\s*=\s*)"[^"]+"',
-        rf'\g<1>"{new_version}"',
-        cargo_txt,
-        count=1,
-        flags=re.MULTILINE,
-    )
-    CARGO_TOML.write_text(cargo_txt, encoding="utf-8")
+    for toml_path in (CORE_CARGO_TOML, UI_CARGO_TOML, CARGO_TOML):
+        cargo_txt = toml_path.read_text(encoding="utf-8")
+        cargo_txt = re.sub(
+            r'^(version\s*=\s*)"[^"]+"',
+            rf'\g<1>"{new_version}"',
+            cargo_txt,
+            count=1,
+            flags=re.MULTILINE,
+        )
+        toml_path.write_text(cargo_txt, encoding="utf-8", newline="\n")
 
     gradle_txt = ANDROID_GRADLE.read_text(encoding="utf-8")
     gradle_txt = re.sub(
@@ -127,7 +136,7 @@ def apply_version(new_version: str, new_code: int) -> None:
         count=1,
         flags=re.MULTILINE,
     )
-    ANDROID_GRADLE.write_text(gradle_txt, encoding="utf-8")
+    ANDROID_GRADLE.write_text(gradle_txt, encoding="utf-8", newline="\n")
 
 
 def main() -> int:
