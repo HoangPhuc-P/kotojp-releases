@@ -1,6 +1,6 @@
 [package]
 name = "kotojp-desktop"
-version = "3.0.0"
+version = "3.1.0"
 description = "KotoJP Desktop - Offline Japanese Learning Studio (GPUI 0.3 + Rust Core)"
 authors = ["KotoJP Contributors"]
 edition = "2024"

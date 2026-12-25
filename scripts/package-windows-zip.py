@@ -31,8 +31,8 @@ copies or substantial portions of the Software.
 def default_version() -> str:
     cfg = REPO_ROOT / "release.config.json"
     if cfg.is_file():
-        return str(json.loads(cfg.read_text(encoding="utf-8")).get("version", "3.0.0"))
-    return "3.0.0"
+        return str(json.loads(cfg.read_text(encoding="utf-8")).get("version", "3.1.0"))
+    return "3.1.0"
 
 
 def build_quick_guide(version: str) -> str:
@@ -46,24 +46,25 @@ def build_quick_guide(version: str) -> str:
    - Nen giu nguyen thu muc KotoJP de du lieu hoc tap duoc luu gon
      trong thu muc "kotojp_data" ben canh KotoJP.exe.
 
-2. 5 MAN HINH HOC TAP TOI GIAN (ZEN-CLEAN)
+2. 5 MAN HINH HOC TAP TOI GIAN
    - Hom nay:  Muc tieu ngay, chuoi ngay hoc, bai hoc de xuat va nut On ngay.
-   - Tra cuu:  Tim nhanh 807 tu vung (22 bai) theo Kanji, Kana, Romaji,
+   - Tra cuu:  Tim nhanh 807 tu vung N3 (20 bai) theo Kanji, Kana, Romaji,
                Han Viet hoac nghia tieng Viet khong dau. Nhan Ctrl+K de tra nhanh.
-   - Luyen tap: The ghi nho FSRS v5 (Space lat, 1-4 cham diem) va
-                Trac nghiem 4 che do (Chon nghia, Cach doc, Nghe hieu, Dien cau).
-   - Khoa hoc: Quan ly tien do 22 bai tu vung va on lai bat cu bai nao.
+   - Luyen tap: The ghi nho thong minh (Hoan tac, Space lat, 1-4 cham diem) va
+                Trac nghiem 4 che do (Chon nghia, Cach doc, Nghe hieu, Dien cau)
+                tinh thang vao muc tieu ngay va chuoi hoc.
+   - Khoa hoc: Quan ly tien do 20 bai tu vung N3 va on lai bat cu bai nao.
    - Thong ke: Bieu do 30 ngay, Tu hay quen, Cai dat muc tieu ngay / Romaji,
-               Sao luu & Khoi phuc (.kotojp) va Cap nhat tu dong.
+               Sao luu & Khoi phuc tien do va Cap nhat ung dung.
 
 3. DU LIEU & SAO LUU
-   - Toan bo tien do duoc luu offline trong "kotojp_data\\kotojp.db".
-   - Vao tab Thong ke -> "Xuat sao luu" de luu file .kotojp an toan,
-     va "Khoi phuc tep" de nap lai tren PC hoac Android.
+   - Toan bo tien do duoc luu offline ngay ben canh ung dung.
+   - Vao tab Thong ke -> "Sao luu" de luu tien do an toan,
+     va "Khoi phuc" de nap lai tren may tinh hoac dien thoai khac.
 
 4. CAP NHAT PHIEN BAN MOI
-   - Tai tab Thong ke -> bam "Kiem tra cap nhat". App tu tai ban moi,
-     xac thuc chu ky so Ed25519 + SHA-256 va cap nhat giu nguyen du lieu.
+   - Tai tab Thong ke -> bam "Kiem tra cap nhat". Ung dung tu tai,
+     kiem tra an toan va cai dat ban moi ma van giu nguyen du lieu hoc tap.
 """
 
 
@@ -83,7 +84,7 @@ def package_windows_zip(*, exe_path: Path, out_zip: Path, version: str) -> list[
     notices_src = REPO_ROOT / "THIRD_PARTY_NOTICES.md"
 
     added: list[str] = []
-    fixed_time = (2026, 12, 24, 0, 0, 0)
+    fixed_time = (2026, 12, 25, 0, 0, 0)
 
     def write_bytes(zf: zipfile.ZipFile, arcname: str, data: bytes, external_attr: int = 0o644 << 16) -> None:
         zi = zipfile.ZipInfo(filename=arcname, date_time=fixed_time)

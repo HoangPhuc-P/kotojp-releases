@@ -24,12 +24,11 @@ pub mod icons {
     pub const CHEVRON_RIGHT: &str = "icons/chevron-right.svg";
     pub const SPARKLES: &str = "icons/sparkles.svg";
     pub const TARGET: &str = "icons/target.svg";
+    pub const UNDO: &str = "icons/undo.svg";
+    pub const QUIZ: &str = "icons/quiz.svg";
+    pub const CHEVRON_DOWN: &str = "icons/chevron-down.svg";
     pub const APP_MARK: &str = "icons/app-mark.svg";
 }
-
-const SVG_SPEAKER_SLOW: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>"#;
-const SVG_SPARKLES: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/><path d="M5 3v4M3 5h4M19 17v4M17 19h4"/></svg>"#;
-const SVG_TARGET: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>"#;
 
 // Icons expected by gpui-component TitleBar & Input clear button
 const SVG_WINDOW_MINIMIZE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>"#;
@@ -61,6 +60,9 @@ const ASSET_PATHS: &[&str] = &[
     icons::CHEVRON_RIGHT,
     icons::SPARKLES,
     icons::TARGET,
+    icons::UNDO,
+    icons::QUIZ,
+    icons::CHEVRON_DOWN,
     icons::APP_MARK,
     "icons/window-minimize.svg",
     "icons/window-maximize.svg",
@@ -82,7 +84,9 @@ impl AssetSource for KotoAssets {
             icons::BOOK => Some(include_bytes!("../../shared-design/icons/book.svg")),
             icons::BAR_CHART => Some(include_bytes!("../../shared-design/icons/bar-chart.svg")),
             icons::SPEAKER => Some(include_bytes!("../../shared-design/icons/speaker.svg")),
-            icons::SPEAKER_SLOW => Some(SVG_SPEAKER_SLOW),
+            icons::SPEAKER_SLOW => {
+                Some(include_bytes!("../../shared-design/icons/speaker-slow.svg"))
+            }
             icons::STAR => Some(include_bytes!("../../shared-design/icons/star.svg")),
             icons::STAR_FILLED => Some(include_bytes!("../../shared-design/icons/star-filled.svg")),
             icons::SHUFFLE => Some(include_bytes!("../../shared-design/icons/shuffle.svg")),
@@ -100,9 +104,14 @@ impl AssetSource for KotoAssets {
             icons::CHEVRON_RIGHT => Some(include_bytes!(
                 "../../shared-design/icons/chevron-right.svg"
             )),
-            icons::SPARKLES => Some(SVG_SPARKLES),
-            icons::TARGET => Some(SVG_TARGET),
-            icons::APP_MARK => Some(include_bytes!("../../shared-design/app-icon.svg")),
+            icons::SPARKLES => Some(include_bytes!("../../shared-design/icons/sparkles.svg")),
+            icons::TARGET => Some(include_bytes!("../../shared-design/icons/target.svg")),
+            icons::UNDO => Some(include_bytes!("../../shared-design/icons/undo.svg")),
+            icons::QUIZ => Some(include_bytes!("../../shared-design/icons/quiz.svg")),
+            icons::CHEVRON_DOWN => {
+                Some(include_bytes!("../../shared-design/icons/chevron-down.svg"))
+            }
+            icons::APP_MARK => Some(include_bytes!("../../shared-design/icons/app-mark.svg")),
             "icons/window-minimize.svg" => Some(SVG_WINDOW_MINIMIZE),
             "icons/window-maximize.svg" => Some(SVG_WINDOW_MAXIMIZE),
             "icons/window-restore.svg" => Some(SVG_WINDOW_RESTORE),

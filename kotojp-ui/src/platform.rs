@@ -24,6 +24,7 @@ pub struct UpdateAvailableInfo {
 #[derive(Clone, Debug)]
 pub enum PlatformEvent {
     OpenSpotlight,
+    TtsNotice(String),
     UpdateCheckDone(Result<UpdateAvailableInfo, String>),
     UpdateProgress(UpdateProgressInfo),
     UpdateInstallError(String),

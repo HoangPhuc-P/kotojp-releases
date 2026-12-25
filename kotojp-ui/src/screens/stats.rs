@@ -233,7 +233,7 @@ pub fn render_stats(
                         .text_size(px(13.5))
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .text_color(theme.text_primary)
-                        .child("Hiển thị Romaji phiên âm"),
+                        .child("Hiển thị phiên âm chữ cái (Romaji)"),
                 )
                 .child(
                     koto_chip(
@@ -271,7 +271,7 @@ pub fn render_stats(
                 .font_family(FONT_UI_FAMILY)
                 .text_size(px(13.0))
                 .text_color(theme.text_muted)
-                .child("Lưu toàn bộ tiến độ FSRS, từ yêu thích và lịch sử ôn tập ra tệp .kotojp để chuyển máy an toàn."),
+                .child("Lưu tiến độ học tập ra tệp riêng để cất giữ hoặc chuyển sang điện thoại, máy tính khác."),
         )
         .child(
             div()
@@ -359,7 +359,7 @@ pub fn render_stats(
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.state.update.phase = UpdatePhase::Checking;
-                    this.state.update.message = "Đang kiểm tra phiên bản mới trên GitHub...".into();
+                    this.state.update.message = "Đang kiểm tra phiên bản mới...".into();
                     this.platform.trigger_check_update();
                     cx.notify();
                 })),
@@ -423,18 +423,7 @@ pub fn render_stats(
                             .font_weight(gpui::FontWeight::BOLD)
                             .text_color(theme.primary)
                             .child(format!("Có bản mới v{} · {:.1} MB", ver, mb)),
-                    )
-                    .child(if app.state.update.verified {
-                        koto_badge(
-                            Some(icons::CHECK),
-                            "Đã xác thực chữ ký Ed25519",
-                            theme.good_bg,
-                            theme.good_fg,
-                            None,
-                        )
-                    } else {
-                        div()
-                    }),
+                    ),
             );
             if !app.state.update.release_notes.is_empty() {
                 blk = blk.child(

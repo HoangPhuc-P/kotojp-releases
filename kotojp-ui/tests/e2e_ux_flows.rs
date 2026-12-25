@@ -56,7 +56,7 @@ fn flow_01_onboarding_and_stats_daily_goal(cx: &mut TestAppContext) {
         assert!(!v.state.onboarding_done);
         assert_eq!(v.state.daily_goal, 20);
         assert_eq!(v.state.stats.total_vocab, 807);
-        assert_eq!(v.state.stats.total_lessons, 22);
+        assert_eq!(v.state.stats.total_lessons, 20);
         assert_eq!(v.state.stats.retention_rate, 0.0);
     });
 
@@ -168,6 +168,20 @@ fn flow_04_flashcard_flip_tts_rating_and_lesson_fallback(cx: &mut TestAppContext
         assert_eq!(v.state.fc_index, 1);
         assert_eq!(v.state.fc_session_total, 1);
         assert_eq!(v.state.stats.reviewed_today, 1);
+        assert!(v.state.can_undo_fc);
+
+        // Undo reverts rating, index, session accuracy, and daily stats
+        v.state.undo_flashcard();
+        assert_eq!(v.state.fc_index, 0);
+        assert_eq!(v.state.fc_session_total, 0);
+        assert_eq!(v.state.fc_session_correct, 0);
+        assert_eq!(v.state.stats.reviewed_today, 0);
+        assert!(v.state.fc_flipped);
+        assert!(!v.state.can_undo_fc);
+
+        // Re-rate and continue
+        v.state.submit_flashcard_rating(ReviewRating::Good);
+        assert_eq!(v.state.stats.reviewed_today, 1);
 
         let l1 = v.state.core.search_vocab(String::new(), 1, 0, 200).unwrap();
         for w in l1 {
@@ -188,6 +202,7 @@ fn flow_05_quiz_all_four_modes_and_listening_autoplay(cx: &mut TestAppContext) {
     view.update(vcx, |v, cx| {
         v.state.active_tab = AppTab::Practice;
         v.state.practice_mode = PracticeSubMode::Quiz;
+        let mut expected_reviewed = 0;
         for mode in ["meaning", "reading", "listening", "fill_blank"] {
             v.state.start_quiz_session(mode, Some(v.platform.as_ref()));
             assert!(!v.state.quiz_questions.is_empty(), "empty quiz for {mode}");
@@ -196,7 +211,9 @@ fn flow_05_quiz_all_four_modes_and_listening_autoplay(cx: &mut TestAppContext) {
             }
             let correct_idx = v.state.quiz_questions[0].correct_index as usize;
             v.state.answer_quiz(correct_idx);
+            expected_reviewed += 1;
             assert_eq!(v.state.quiz_score, 1);
+            assert_eq!(v.state.stats.reviewed_today, expected_reviewed);
             v.state.next_quiz_question(Some(v.platform.as_ref()));
             assert_eq!(v.state.quiz_index, 1);
         }
@@ -213,6 +230,10 @@ fn flow_06_backup_export_import_and_updater_events(cx: &mut TestAppContext) {
         v.state.active_tab = AppTab::Stats;
         v.state.export_backup_via(v.platform.as_ref());
         assert!(!v.state.backup_is_error);
+        assert!(
+            !v.state.backup_status.contains("mock_backup"),
+            "backup status must not expose raw file paths"
+        );
         let exported = mock.exported_payloads.lock().unwrap()[0].1.clone();
         assert!(exported.contains("\"cards\""));
 
@@ -258,6 +279,17 @@ fn flow_07_all_tabs_theme_toggle_wcag_and_assets(cx: &mut TestAppContext) {
             "missing embedded asset: {path}"
         );
     }
+    assert!(assets.load("icons/app-mark.svg").unwrap().is_some());
+    assert!(assets.load("icons/undo.svg").unwrap().is_some());
+    assert!(assets.load("icons/quiz.svg").unwrap().is_some());
+    assert!(assets.load("icons/chevron-down.svg").unwrap().is_some());
+    assert!(assets.load("icons/speaker-slow.svg").unwrap().is_some());
+    let app_mark_svg =
+        String::from_utf8(assets.load("icons/app-mark.svg").unwrap().unwrap().to_vec()).unwrap();
+    assert!(
+        !app_mark_svg.contains("<rect "),
+        "app-mark SVG must have transparent background for single-color GPUI tinting"
+    );
     assert!(contrast_ratio(light_hex::TEXT_PRIMARY, light_hex::SURFACE) >= 7.0);
     assert!(contrast_ratio(dark_hex::TEXT_PRIMARY, dark_hex::SURFACE) >= 7.0);
 

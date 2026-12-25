@@ -9,7 +9,14 @@ Generates:
 """
 
 from pathlib import Path
-from PIL import Image, ImageDraw
+import struct
+import zlib
+
+try:
+    from PIL import Image, ImageDraw
+    HAS_PIL = True
+except ImportError:
+    HAS_PIL = False
 
 ROOT = Path(__file__).resolve().parent.parent
 DESIGN_DIR = ROOT / "shared-design"
@@ -103,6 +110,42 @@ UI_ICONS = {
         '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
         '<path d="M17 8l-5-5-5 5"/>',
         '<path d="M12 3v12"/>'
+    ],
+    "speaker-slow": [
+        '<path d="M11 5L6 9H2v6h4l5 4V5z"/>',
+        '<path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>'
+    ],
+    "sparkles": [
+        '<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>',
+        '<path d="M5 3v4"/>',
+        '<path d="M3 5h4"/>',
+        '<path d="M19 17v4"/>',
+        '<path d="M17 19h4"/>'
+    ],
+    "target": [
+        '<circle cx="12" cy="12" r="9"/>',
+        '<circle cx="12" cy="12" r="5"/>',
+        '<path fill="currentColor" d="M12 12m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0"/>'
+    ],
+    "undo": [
+        '<path d="M3 7v6h6"/>',
+        '<path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>'
+    ],
+    "quiz": [
+        '<circle cx="12" cy="12" r="9"/>',
+        '<path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"/>',
+        '<path fill="currentColor" d="M12 17.2m-0.9 0a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0-1.8 0"/>'
+    ],
+    "chevron-down": [
+        '<path d="M6 9l6 6 6-6"/>'
+    ],
+    "app-mark": [
+        '<path fill="currentColor" d="M3 6.2Q12 7.4 21 6.2L21.3 8.2Q12 9.4 2.7 8.2Z"/>',
+        '<path fill="currentColor" d="M11.1 7.8h1.8v2.7h-1.8z"/>',
+        '<path fill="currentColor" d="M5.2 10.3h13.6a1 1 0 0 1 0 2H5.2a1 1 0 0 1 0-2z"/>',
+        '<path fill="currentColor" d="M6.8 8.2h2.3l-.5 11.8a1 1 0 0 1-1 1h-.5a1 1 0 0 1-1-1z"/>',
+        '<path fill="currentColor" d="M14.9 8.2h2.3l.7 11.8a1 1 0 0 1-1 1h-.5a1 1 0 0 1-1-1z"/>',
+        '<path fill="currentColor" d="M12 16.2m-2.1 0a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0-4.2 0"/>'
     ]
 }
 
@@ -340,12 +383,173 @@ def render_app_icon(size: int, round_mask: bool = False, rounded_rect: bool = Tr
     return img.resize((size, size), Image.Resampling.LANCZOS)
 
 
+def _encode_png_rgba(width: int, height: int, rgba_bytes: bytes) -> bytes:
+    """Minimal stdlib PNG encoder for RGBA byte arrays (no Pillow needed)."""
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    stride = width * 4
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        raw.extend(rgba_bytes[y * stride:(y + 1) * stride])
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
+
+
+def _write_ico_from_pngs(path: Path, png_frames: list[tuple[int, bytes]]) -> None:
+    """Pack PNG-in-ICO frames cleanly (supported natively by Windows Vista+ and LoadImageW)."""
+    count = len(png_frames)
+    header = struct.pack("<HHH", 0, 1, count)
+    offset = 6 + 16 * count
+    entries = bytearray()
+    payload = bytearray()
+    for sz, png in png_frames:
+        dim = 0 if sz >= 256 else sz
+        entries.extend(struct.pack("<BBBBHHII", dim, dim, 0, 0, 1, 32, len(png), offset))
+        payload.extend(png)
+        offset += len(png)
+    path.write_bytes(header + bytes(entries) + bytes(payload))
+
+
+def _inside_rounded_rect(x: float, y: float, x0: float, y0: float, x1: float, y1: float, r: float) -> bool:
+    if x < x0 or x > x1 or y < y0 or y > y1:
+        return False
+    cx = min(max(x, x0 + r), x1 - r)
+    cy = min(max(y, y0 + r), y1 - r)
+    dx = x - cx
+    dy = y - cy
+    return dx * dx + dy * dy <= r * r
+
+
+def _render_app_icon_stdlib(size: int, round_mask: bool = False, rounded_rect: bool = True) -> bytes:
+    """Pure-Python 2x-supersampled RGBA renderer matching shared-design/app-icon.svg."""
+    ss = 2 if size >= 96 else 4
+    S = size * ss
+    c_start = (55, 48, 163)
+    c_mid = (79, 70, 229)
+    c_end = (99, 102, 241)
+    scale = S / 108.0
+    inv_scale = 108.0 / S
+    buf = bytearray(S * S * 4)
+
+    for py in range(S):
+        vy = (py + 0.5) * inv_scale
+        for px in range(S):
+            vx = (px + 0.5) * inv_scale
+            # Shape mask in 108x108 coordinates
+            if round_mask:
+                dx = vx - 54.0
+                dy = vy - 54.0
+                if dx * dx + dy * dy > 54.0 * 54.0:
+                    continue
+            elif rounded_rect:
+                if not _inside_rounded_rect(vx, vy, 0.0, 0.0, 108.0, 108.0, 22.0):
+                    continue
+
+            t = (vx + vy) / 216.0
+            if t < 0.55:
+                u = t / 0.55
+                r = c_start[0] + (c_mid[0] - c_start[0]) * u
+                g = c_start[1] + (c_mid[1] - c_start[1]) * u
+                b = c_start[2] + (c_mid[2] - c_start[2]) * u
+            else:
+                u = (t - 0.55) / 0.45
+                r = c_mid[0] + (c_end[0] - c_mid[0]) * u
+                g = c_mid[1] + (c_end[1] - c_mid[1]) * u
+                b = c_mid[2] + (c_end[2] - c_mid[2]) * u
+
+            # Subtle top sheen
+            if _inside_rounded_rect(vx, vy, 16.0, 12.0, 92.0, 54.0, 8.0):
+                alpha = 34.0 / 255.0
+                r = r * (1.0 - alpha) + 255.0 * alpha
+                g = g * (1.0 - alpha) + 255.0 * alpha
+                b = b * (1.0 - alpha) + 255.0 * alpha
+
+            # Kasagi (curved top lintel)
+            tn = (vx - 23.0) / 62.0
+            if 0.0 <= tn <= 1.0:
+                curve = 2.5 * (4.0 * tn * (1.0 - tn))
+                y_top = 33.0 + curve
+                y_bot = 39.0 + curve
+                if y_top <= vy <= y_bot and 23.5 <= vx <= 84.5:
+                    r, g, b = 255.0, 255.0, 255.0
+
+            # Gakuzuka (center strut)
+            if _inside_rounded_rect(vx, vy, 51.5, 38.0, 56.5, 48.0, 1.5):
+                r, g, b = 224.0, 231.0, 255.0
+
+            # Nuki (secondary beam)
+            if _inside_rounded_rect(vx, vy, 30.0, 47.0, 78.0, 53.0, 2.5):
+                r, g, b = 224.0, 231.0, 255.0
+
+            # Left & Right Pillars (slight inward taper)
+            if 39.0 <= vy <= 79.0:
+                f = (vy - 39.0) / 40.0
+                if (36.0 - 2.0 * f) <= vx <= (43.0 - 2.0 * f):
+                    r, g, b = 255.0, 255.0, 255.0
+                elif (65.0 + 2.0 * f) <= vx <= (72.0 + 2.0 * f):
+                    r, g, b = 255.0, 255.0, 255.0
+
+            # Sakura Coral accent dot
+            dx_c = vx - 54.0
+            dy_c = vy - 64.0
+            dist_sq = dx_c * dx_c + dy_c * dy_c
+            if dist_sq <= 6.5 * 6.5:
+                r, g, b = 251.0, 113.0, 133.0
+                if dist_sq <= 2.8 * 2.8:
+                    sa = 140.0 / 255.0
+                    r = r * (1.0 - sa) + 255.0 * sa
+                    g = g * (1.0 - sa) + 241.0 * sa
+                    b = b * (1.0 - sa) + 242.0 * sa
+
+            idx = (py * S + px) * 4
+            buf[idx] = int(round(r))
+            buf[idx + 1] = int(round(g))
+            buf[idx + 2] = int(round(b))
+            buf[idx + 3] = 255
+
+    # Box-filter downsample S -> size (premultiplied alpha)
+    out = bytearray(size * size * 4)
+    ss_sq = ss * ss
+    for y in range(size):
+        for x in range(size):
+            sr = sg = sb = sa = 0.0
+            for oy in range(ss):
+                row_off = (y * ss + oy) * S
+                for ox in range(ss):
+                    idx = (row_off + x * ss + ox) * 4
+                    a = buf[idx + 3] / 255.0
+                    sr += buf[idx] * a
+                    sg += buf[idx + 1] * a
+                    sb += buf[idx + 2] * a
+                    sa += a
+            avg_a = sa / ss_sq
+            oi = (y * size + x) * 4
+            if avg_a > 0.0:
+                out[oi] = min(255, int(round(sr / sa)))
+                out[oi + 1] = min(255, int(round(sg / sa)))
+                out[oi + 2] = min(255, int(round(sb / sa)))
+                out[oi + 3] = min(255, int(round(avg_a * 255.0)))
+    return bytes(out)
+
+
 def generate_pc_icons():
     PC_ICONS_DIR.mkdir(parents=True, exist_ok=True)
-    # Multi-resolution ICO for Windows Explorer, Taskbar, Alt+Tab
-    base_256 = render_app_icon(256, round_mask=False, rounded_rect=True)
-    ico_sizes = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
-    base_256.save(PC_ICONS_DIR / "icon.ico", format="ICO", sizes=ico_sizes)
+    ico_sizes = [16, 24, 32, 48, 64, 128, 256]
+    if HAS_PIL:
+        base_256 = render_app_icon(256, round_mask=False, rounded_rect=True)
+        base_256.save(
+            PC_ICONS_DIR / "icon.ico",
+            format="ICO",
+            sizes=[(s, s) for s in ico_sizes],
+        )
+    else:
+        frames = [
+            (s, _encode_png_rgba(s, s, _render_app_icon_stdlib(s, round_mask=False, rounded_rect=True)))
+            for s in ico_sizes
+        ]
+        _write_ico_from_pngs(PC_ICONS_DIR / "icon.ico", frames)
 
 
 def generate_android_icons():
@@ -467,8 +671,16 @@ def generate_android_icons():
     for folder, px in densities.items():
         d = ANDROID_RES_DIR / folder
         d.mkdir(parents=True, exist_ok=True)
-        render_app_icon(px, round_mask=False, rounded_rect=True).save(d / "ic_launcher.png", format="PNG")
-        render_app_icon(px, round_mask=True, rounded_rect=False).save(d / "ic_launcher_round.png", format="PNG")
+        if HAS_PIL:
+            render_app_icon(px, round_mask=False, rounded_rect=True).save(d / "ic_launcher.png", format="PNG")
+            render_app_icon(px, round_mask=True, rounded_rect=False).save(d / "ic_launcher_round.png", format="PNG")
+        else:
+            (d / "ic_launcher.png").write_bytes(
+                _encode_png_rgba(px, px, _render_app_icon_stdlib(px, round_mask=False, rounded_rect=True))
+            )
+            (d / "ic_launcher_round.png").write_bytes(
+                _encode_png_rgba(px, px, _render_app_icon_stdlib(px, round_mask=True, rounded_rect=False))
+            )
 
 
 def main():

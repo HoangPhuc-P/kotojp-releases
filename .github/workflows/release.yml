@@ -256,19 +256,22 @@ jobs:
       - name: Build clean Release Notes with Quick Download Table
         env:
           RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
+          GITHUB_REPO: ${{ github.repository }}
         run: |
           python - << 'EOF'
           import os, pathlib
           tag = os.environ["RELEASE_TAG"]
+          repo = os.environ["GITHUB_REPO"]
+          base_url = f"https://github.com/{repo}/releases/download/{tag}"
           notes = pathlib.Path("changelog-body.md").read_text(encoding="utf-8").strip()
           sums_path = pathlib.Path("release-meta/SHA256SUMS.txt")
           sums = sums_path.read_text(encoding="utf-8").strip() if sums_path.exists() else ""
           header = (
               f"## 📥 Tải về nhanh ({tag})\n\n"
-              "| Thiết bị | Tệp cần tải | Cách dùng |\n"
+              "| Thiết bị | Tệp tải trực tiếp | Cách dùng |\n"
               "| :--- | :--- | :--- |\n"
-              "| **Windows PC (64-bit)** | `KotoJP-windows-x64.zip` | Giải nén thư mục `KotoJP` rồi mở **`KotoJP.exe`** (Portable) |\n"
-              "| **Android (8.0+)** | `KotoJP-android.apk` | Tải trực tiếp và cài đặt trên điện thoại |\n\n"
+              f"| **Windows PC (64-bit)** | [`KotoJP-windows-x64.zip`]({base_url}/KotoJP-windows-x64.zip) | Giải nén thư mục `KotoJP` rồi mở **`KotoJP.exe`** (Portable) |\n"
+              f"| **Android (8.0+)** | [`KotoJP-android.apk`]({base_url}/KotoJP-android.apk) | Tải trực tiếp và cài đặt trên điện thoại |\n\n"
               "---\n\n"
           )
           footer = ""

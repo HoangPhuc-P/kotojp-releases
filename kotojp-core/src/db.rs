@@ -105,8 +105,18 @@ pub fn now_unix_ms() -> i64 {
         .unwrap_or(0)
 }
 
+#[derive(Debug, Clone)]
+struct UndoEntry {
+    vocab_id: String,
+    prev_card: Option<SrsCardRecord>,
+    log_id: String,
+}
+
+const MAX_UNDO_STACK: usize = 50;
+
 pub struct Database {
     conn: Connection,
+    undo_stack: Vec<UndoEntry>,
 }
 
 impl Database {
@@ -121,7 +131,10 @@ impl Database {
             }
             Connection::open(path)?
         };
-        let db = Self { conn };
+        let db = Self {
+            conn,
+            undo_stack: Vec::new(),
+        };
         db.init_schema()?;
         Ok(db)
     }
@@ -150,9 +163,7 @@ impl Database {
                 example_jp TEXT NOT NULL,
                 example_romaji TEXT NOT NULL,
                 example_vi TEXT NOT NULL,
-                note TEXT NOT NULL,
-                pitch_accent TEXT NOT NULL DEFAULT '',
-                furigana_json TEXT NOT NULL DEFAULT '[]'
+                note TEXT NOT NULL
             );
 
             CREATE INDEX IF NOT EXISTS idx_vocab_lesson ON vocab(lesson);
@@ -182,7 +193,8 @@ impl Database {
                 last_review INTEGER NOT NULL DEFAULT 0,
                 is_favorite INTEGER NOT NULL DEFAULT 0,
                 is_mastered INTEGER NOT NULL DEFAULT 0,
-                updated_at INTEGER NOT NULL DEFAULT 0
+                updated_at INTEGER NOT NULL DEFAULT 0,
+                favorite_updated_at INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE INDEX IF NOT EXISTS idx_srs_due ON srs_cards(due_at, state);
@@ -208,7 +220,29 @@ impl Database {
             ",
         )?;
 
+        self.ensure_srs_columns()?;
         self.ensure_device_id()?;
+        Ok(())
+    }
+
+    fn ensure_srs_columns(&self) -> Result<(), KotoJpError> {
+        let mut has_fav_ts = false;
+        {
+            let mut stmt = self.conn.prepare("PRAGMA table_info(srs_cards)")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            for r in rows {
+                if r? == "favorite_updated_at" {
+                    has_fav_ts = true;
+                    break;
+                }
+            }
+        }
+        if !has_fav_ts {
+            self.conn.execute(
+                "ALTER TABLE srs_cards ADD COLUMN favorite_updated_at INTEGER NOT NULL DEFAULT 0",
+                [],
+            )?;
+        }
         Ok(())
     }
 
@@ -277,8 +311,8 @@ impl Database {
             let mut stmt = tx.prepare(
                 "INSERT OR REPLACE INTO vocab
                  (id, lesson, lesson_title, kanji, hiragana, romaji, romaji_norm, hanviet, hanviet_norm,
-                  meaning, meaning_norm, word_type, level, example_jp, example_romaji, example_vi, note, pitch_accent, furigana_json)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, '', '[]')",
+                  meaning, meaning_norm, word_type, level, example_jp, example_romaji, example_vi, note)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             )?;
             let mut fts_stmt = tx.prepare(
                 "INSERT INTO vocab_fts (id, kanji, hiragana, romaji_norm, hanviet_norm, meaning_norm, example_jp, note)
@@ -572,8 +606,8 @@ impl Database {
             .unwrap_or(0);
         let next = if cur == 0 { 1 } else { 0 };
         self.conn.execute(
-            "INSERT INTO srs_cards (vocab_id, is_favorite, updated_at) VALUES (?1, ?2, ?3)
-             ON CONFLICT(vocab_id) DO UPDATE SET is_favorite = excluded.is_favorite, updated_at = excluded.updated_at",
+            "INSERT INTO srs_cards (vocab_id, is_favorite, updated_at, favorite_updated_at) VALUES (?1, ?2, 0, ?3)
+             ON CONFLICT(vocab_id) DO UPDATE SET is_favorite = excluded.is_favorite, favorite_updated_at = excluded.favorite_updated_at",
             params![vocab_id, next, now_m],
         )?;
         Ok(next == 1)
@@ -623,18 +657,22 @@ impl Database {
         Ok(next == 1)
     }
 
-    fn get_or_default_card(&self, vocab_id: &str) -> Result<SrsCardRecord, KotoJpError> {
-        let card = self
+    fn get_existing_card(&self, vocab_id: &str) -> Result<Option<SrsCardRecord>, KotoJpError> {
+        Ok(self
             .conn
             .query_row(
                 "SELECT vocab_id, state, stability, difficulty, elapsed_days, scheduled_days,
-                        reps, lapses, due_at, last_review, is_favorite, is_mastered, updated_at
+                        reps, lapses, due_at, last_review, is_favorite, is_mastered, updated_at,
+                        favorite_updated_at
                  FROM srs_cards WHERE vocab_id = ?1",
                 params![vocab_id],
                 map_srs_card_row,
             )
-            .optional()?;
-        Ok(card.unwrap_or(SrsCardRecord {
+            .optional()?)
+    }
+
+    fn get_or_default_card(&self, vocab_id: &str) -> Result<SrsCardRecord, KotoJpError> {
+        Ok(self.get_existing_card(vocab_id)?.unwrap_or(SrsCardRecord {
             vocab_id: vocab_id.to_string(),
             state: 0,
             stability: 0.0,
@@ -648,6 +686,7 @@ impl Database {
             is_favorite: false,
             is_mastered: false,
             updated_at: 0,
+            favorite_updated_at: 0,
         }))
     }
 
@@ -662,18 +701,156 @@ impl Database {
     }
 
     pub fn submit_review(
-        &self,
+        &mut self,
         vocab_id: &str,
         rating: ReviewRating,
         duration_ms: i64,
         now_sec: Option<i64>,
+    ) -> Result<SrsCardRecord, KotoJpError> {
+        self.submit_review_with_mode(vocab_id, rating, duration_ms, now_sec, true)
+    }
+
+    /// Record a quiz response into daily goal, streak, heatmap, and SRS schedule
+    /// without pushing onto the flashcard undo stack.
+    pub fn submit_quiz_answer(
+        &mut self,
+        vocab_id: &str,
+        is_correct: bool,
+        duration_ms: i64,
+        now_sec: Option<i64>,
+    ) -> Result<SrsCardRecord, KotoJpError> {
+        let rating = if is_correct {
+            ReviewRating::Good
+        } else {
+            ReviewRating::Again
+        };
+        self.submit_review_with_mode(vocab_id, rating, duration_ms, now_sec, false)
+    }
+
+    pub fn can_undo_review(&self) -> bool {
+        !self.undo_stack.is_empty()
+    }
+
+    pub fn clear_review_undo(&mut self) {
+        self.undo_stack.clear();
+    }
+
+    /// Revert the most recent flashcard review, deleting its log row and restoring
+    /// the prior SRS state while preserving any subsequent favorite toggle.
+    pub fn undo_last_review(&mut self) -> Result<Option<String>, KotoJpError> {
+        let Some(entry) = self.undo_stack.pop() else {
+            return Ok(None);
+        };
+
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "DELETE FROM review_logs WHERE id = ?1",
+            params![entry.log_id],
+        )?;
+
+        let (cur_fav, cur_fav_ts): (i32, i64) = tx
+            .query_row(
+                "SELECT COALESCE(is_favorite, 0), COALESCE(favorite_updated_at, 0)
+                 FROM srs_cards WHERE vocab_id = ?1",
+                params![entry.vocab_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?
+            .unwrap_or((0, 0));
+
+        match entry.prev_card {
+            Some(prev) => {
+                tx.execute(
+                    "INSERT INTO srs_cards
+                     (vocab_id, state, stability, difficulty, elapsed_days, scheduled_days, reps, lapses, due_at, last_review, is_favorite, is_mastered, updated_at, favorite_updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+                     ON CONFLICT(vocab_id) DO UPDATE SET
+                       state = excluded.state,
+                       stability = excluded.stability,
+                       difficulty = excluded.difficulty,
+                       elapsed_days = excluded.elapsed_days,
+                       scheduled_days = excluded.scheduled_days,
+                       reps = excluded.reps,
+                       lapses = excluded.lapses,
+                       due_at = excluded.due_at,
+                       last_review = excluded.last_review,
+                       is_favorite = excluded.is_favorite,
+                       is_mastered = excluded.is_mastered,
+                       updated_at = excluded.updated_at,
+                       favorite_updated_at = excluded.favorite_updated_at",
+                    params![
+                        prev.vocab_id,
+                        prev.state,
+                        prev.stability,
+                        prev.difficulty,
+                        prev.elapsed_days,
+                        prev.scheduled_days,
+                        prev.reps,
+                        prev.lapses,
+                        prev.due_at,
+                        prev.last_review,
+                        cur_fav,
+                        if prev.is_mastered { 1 } else { 0 },
+                        prev.updated_at,
+                        cur_fav_ts,
+                    ],
+                )?;
+            }
+            None => {
+                tx.execute(
+                    "UPDATE srs_cards SET
+                       state = 0,
+                       stability = 0.0,
+                       difficulty = 0.0,
+                       elapsed_days = 0,
+                       scheduled_days = 0,
+                       reps = 0,
+                       lapses = 0,
+                       due_at = 0,
+                       last_review = 0,
+                       is_mastered = 0,
+                       updated_at = 0,
+                       is_favorite = ?2,
+                       favorite_updated_at = ?3
+                     WHERE vocab_id = ?1",
+                    params![entry.vocab_id, cur_fav, cur_fav_ts],
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(Some(entry.vocab_id))
+    }
+
+    fn submit_review_with_mode(
+        &mut self,
+        vocab_id: &str,
+        rating: ReviewRating,
+        duration_ms: i64,
+        now_sec: Option<i64>,
+        record_undo: bool,
     ) -> Result<SrsCardRecord, KotoJpError> {
         let now_s = now_sec.unwrap_or_else(now_unix_sec);
         let now_m = match now_sec {
             Some(s) => s.saturating_mul(1000),
             None => now_unix_ms(),
         };
-        let cur = self.get_or_default_card(vocab_id)?;
+        let prev_card = self.get_existing_card(vocab_id)?;
+        let cur = prev_card.clone().unwrap_or(SrsCardRecord {
+            vocab_id: vocab_id.to_string(),
+            state: 0,
+            stability: 0.0,
+            difficulty: 0.0,
+            elapsed_days: 0,
+            scheduled_days: 0,
+            reps: 0,
+            lapses: 0,
+            due_at: 0,
+            last_review: 0,
+            is_favorite: false,
+            is_mastered: false,
+            updated_at: 0,
+            favorite_updated_at: 0,
+        });
         let next = fsrs::schedule_review(&cur, rating, now_s, now_m);
         let device_id = self.get_device_id()?;
         let log_id = format!("{}_{}_{:x}", device_id, now_m, rand::random::<u32>());
@@ -681,8 +858,8 @@ impl Database {
         let tx = self.conn.unchecked_transaction()?;
         tx.execute(
             "INSERT INTO srs_cards
-             (vocab_id, state, stability, difficulty, elapsed_days, scheduled_days, reps, lapses, due_at, last_review, is_favorite, is_mastered, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+             (vocab_id, state, stability, difficulty, elapsed_days, scheduled_days, reps, lapses, due_at, last_review, is_favorite, is_mastered, updated_at, favorite_updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
              ON CONFLICT(vocab_id) DO UPDATE SET
                state = excluded.state,
                stability = excluded.stability,
@@ -709,6 +886,7 @@ impl Database {
                 if next.is_favorite { 1 } else { 0 },
                 if next.is_mastered { 1 } else { 0 },
                 next.updated_at,
+                next.favorite_updated_at,
             ],
         )?;
         tx.execute(
@@ -726,6 +904,17 @@ impl Database {
             ],
         )?;
         tx.commit()?;
+
+        if record_undo {
+            if self.undo_stack.len() >= MAX_UNDO_STACK {
+                self.undo_stack.remove(0);
+            }
+            self.undo_stack.push(UndoEntry {
+                vocab_id: vocab_id.to_string(),
+                prev_card,
+                log_id,
+            });
+        }
         Ok(next)
     }
 
@@ -978,40 +1167,24 @@ impl Database {
             }
         }
 
-        // Compute unlimited consecutive streak backwards from today (or yesterday if today is 0).
+        // Compute unlimited consecutive streak in pure Rust O(N) (zero N+1 SQL queries!).
         let mut streak = 0i32;
-        if !day_counts.is_empty() {
-            let mut sorted_dates: Vec<&String> = day_counts
+        if let Some(today_day) = parse_ymd_to_days(&today_str) {
+            let mut active_days: Vec<i64> = day_counts
                 .iter()
                 .filter(|(_, &c)| c > 0)
-                .map(|(d, _)| d)
+                .filter_map(|(d, _)| parse_ymd_to_days(d))
                 .collect();
-            sorted_dates.sort_unstable_by(|a, b| b.cmp(a));
-
-            let yesterday_str: String =
-                self.conn
-                    .query_row("SELECT date(?1, '-1 day')", params![today_str], |r| {
-                        r.get(0)
-                    })?;
-
-            if let Some(&latest) = sorted_dates.first() {
-                if latest == &today_str || latest == &yesterday_str {
+            active_days.sort_unstable_by(|a, b| b.cmp(a));
+            if let Some(&latest) = active_days.first() {
+                if latest == today_day || latest == today_day - 1 {
                     streak = 1;
-                    let mut prev_jdn: i64 = self.conn.query_row(
-                        "SELECT CAST(julianday(?1) AS INTEGER)",
-                        params![latest],
-                        |r| r.get(0),
-                    )?;
-                    for d in sorted_dates.iter().skip(1) {
-                        let cur_jdn: i64 = self.conn.query_row(
-                            "SELECT CAST(julianday(?1) AS INTEGER)",
-                            params![*d],
-                            |r| r.get(0),
-                        )?;
-                        if prev_jdn - cur_jdn == 1 {
+                    let mut prev = latest;
+                    for &cur in active_days.iter().skip(1) {
+                        if prev - cur == 1 {
                             streak += 1;
-                            prev_jdn = cur_jdn;
-                        } else if cur_jdn < prev_jdn {
+                            prev = cur;
+                        } else if cur < prev {
                             break;
                         }
                     }
@@ -1181,7 +1354,8 @@ impl Database {
         {
             let mut stmt = self.conn.prepare(
                 "SELECT vocab_id, state, stability, difficulty, elapsed_days, scheduled_days,
-                        reps, lapses, due_at, last_review, is_favorite, is_mastered, updated_at
+                        reps, lapses, due_at, last_review, is_favorite, is_mastered, updated_at,
+                        favorite_updated_at
                  FROM srs_cards",
             )?;
             let rows = stmt.query_map([], map_srs_card_row)?;
@@ -1241,21 +1415,26 @@ impl Database {
     }
 
     /// Merge a `.kotojp` backup inside a single transaction while keeping `is_favorite`
-    /// independent from FSRS progress so toggling a favorite never wipes SRS history.
-    pub fn import_backup_json(&self, json_str: &str) -> Result<BackupImportResult, KotoJpError> {
+    /// (with per-card timestamp sync for cross-device unfavorite) independent from FSRS progress.
+    pub fn import_backup_json(
+        &mut self,
+        json_str: &str,
+    ) -> Result<BackupImportResult, KotoJpError> {
         let clean = json_str.trim_start_matches('\u{FEFF}');
         let payload: BackupPayload = serde_json::from_str(clean)?;
+        self.undo_stack.clear();
         let tx = self.conn.unchecked_transaction()?;
         let mut cards_updated = 0i32;
         let mut logs_added = 0i32;
         let mut settings_updated = 0i32;
 
         for c in &payload.cards {
-            let local: Option<(i64, i32, i32, i64)> = tx
+            let local: Option<(i64, i32, i32, i64, i64)> = tx
                 .query_row(
-                    "SELECT updated_at, reps, is_favorite, last_review FROM srs_cards WHERE vocab_id = ?1",
+                    "SELECT updated_at, reps, is_favorite, last_review, COALESCE(favorite_updated_at, 0)
+                     FROM srs_cards WHERE vocab_id = ?1",
                     params![c.vocab_id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                 )
                 .optional()?;
 
@@ -1263,8 +1442,8 @@ impl Database {
                 None => {
                     tx.execute(
                         "INSERT INTO srs_cards
-                         (vocab_id, state, stability, difficulty, elapsed_days, scheduled_days, reps, lapses, due_at, last_review, is_favorite, is_mastered, updated_at)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                         (vocab_id, state, stability, difficulty, elapsed_days, scheduled_days, reps, lapses, due_at, last_review, is_favorite, is_mastered, updated_at, favorite_updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                         params![
                             c.vocab_id,
                             c.state,
@@ -1279,15 +1458,25 @@ impl Database {
                             if c.is_favorite { 1 } else { 0 },
                             if c.is_mastered { 1 } else { 0 },
                             c.updated_at,
+                            c.favorite_updated_at,
                         ],
                     )?;
                     cards_updated += 1;
                 }
-                Some((local_ts, local_reps, local_fav_int, local_last_review)) => {
+                Some((local_ts, local_reps, local_fav_int, local_last_review, local_fav_ts)) => {
                     let local_fav = local_fav_int != 0;
-                    // Favorite flag merges cleanly without clobbering SRS progress:
-                    // keep favorite if either device set it, unless incoming is strictly newer AND has SRS progress.
-                    let merged_fav = local_fav || c.is_favorite;
+                    // Resolve favorite flag via per-card favorite_updated_at timestamp so
+                    // unfavoriting on one device propagates cleanly; fall back to OR for legacy backups.
+                    let (merged_fav, merged_fav_ts) =
+                        if c.favorite_updated_at > 0 || local_fav_ts > 0 {
+                            if c.favorite_updated_at > local_fav_ts {
+                                (c.is_favorite, c.favorite_updated_at)
+                            } else {
+                                (local_fav, local_fav_ts)
+                            }
+                        } else {
+                            (local_fav || c.is_favorite, 0)
+                        };
 
                     // Choose the richer/newer SRS progress independently of favorite toggles.
                     let take_incoming_srs = if c.reps != local_reps {
@@ -1312,7 +1501,8 @@ impl Database {
                                last_review = ?10,
                                is_favorite = ?11,
                                is_mastered = ?12,
-                               updated_at = MAX(updated_at, ?13)
+                               updated_at = MAX(updated_at, ?13),
+                               favorite_updated_at = ?14
                              WHERE vocab_id = ?1",
                             params![
                                 c.vocab_id,
@@ -1328,13 +1518,14 @@ impl Database {
                                 if merged_fav { 1 } else { 0 },
                                 if c.is_mastered { 1 } else { 0 },
                                 c.updated_at,
+                                merged_fav_ts,
                             ],
                         )?;
                         cards_updated += 1;
-                    } else if merged_fav != local_fav {
+                    } else if merged_fav != local_fav || merged_fav_ts != local_fav_ts {
                         tx.execute(
-                            "UPDATE srs_cards SET is_favorite = ?2, updated_at = MAX(updated_at, ?3) WHERE vocab_id = ?1",
-                            params![c.vocab_id, if merged_fav { 1 } else { 0 }, c.updated_at],
+                            "UPDATE srs_cards SET is_favorite = ?2, favorite_updated_at = ?3 WHERE vocab_id = ?1",
+                            params![c.vocab_id, if merged_fav { 1 } else { 0 }, merged_fav_ts],
                         )?;
                         cards_updated += 1;
                     }
@@ -1520,6 +1711,21 @@ fn map_vocab_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VocabEntry> {
     })
 }
 
+/// Convert `YYYY-MM-DD` to days since Unix epoch (Howard Hinnant's civil calendar math).
+fn parse_ymd_to_days(ymd: &str) -> Option<i64> {
+    let mut parts = ymd.split('-');
+    let y: i64 = parts.next()?.parse().ok()?;
+    let m: i64 = parts.next()?.parse().ok()?;
+    let d: i64 = parts.next()?.parse().ok()?;
+    let y = y - if m <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = m + if m > 2 { -3 } else { 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146_097 + doe - 719_468)
+}
+
 fn map_srs_card_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<SrsCardRecord> {
     Ok(SrsCardRecord {
         vocab_id: r.get(0)?,
@@ -1535,6 +1741,7 @@ fn map_srs_card_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<SrsCardRecord> {
         is_favorite: r.get::<_, i32>(10)? != 0,
         is_mastered: r.get::<_, i32>(11)? != 0,
         updated_at: r.get(12)?,
+        favorite_updated_at: r.get(13)?,
     })
 }
 

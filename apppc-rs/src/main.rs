@@ -40,6 +40,66 @@ fn show_startup_error(title: &str, message: &str) {
     eprintln!("{title}: {message}");
 }
 
+#[cfg(target_os = "windows")]
+fn apply_exe_icon_to_active_window() {
+    use std::ffi::c_void;
+    const IMAGE_ICON: u32 = 1;
+    const LR_SHARED: u32 = 0x8000;
+    const WM_SETICON: u32 = 0x0080;
+    const ICON_SMALL: usize = 0;
+    const ICON_BIG: usize = 1;
+    const SM_CXICON: i32 = 11;
+    const SM_CYICON: i32 = 12;
+    const SM_CXSMICON: i32 = 49;
+    const SM_CYSMICON: i32 = 50;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetModuleHandleW(lp_module_name: *const u16) -> *mut c_void;
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetActiveWindow() -> *mut c_void;
+        fn GetSystemMetrics(n_index: i32) -> i32;
+        fn LoadImageW(
+            hinst: *mut c_void,
+            name: *const u16,
+            utype: u32,
+            cx: i32,
+            cy: i32,
+            fuload: u32,
+        ) -> *mut c_void;
+        fn SendMessageW(hwnd: *mut c_void, msg: u32, wparam: usize, lparam: isize) -> isize;
+    }
+
+    unsafe {
+        let hwnd = GetActiveWindow();
+        if hwnd.is_null() {
+            return;
+        }
+        let hinst = GetModuleHandleW(std::ptr::null());
+        if hinst.is_null() {
+            return;
+        }
+        let sm_cx = GetSystemMetrics(SM_CXSMICON).max(16);
+        let sm_cy = GetSystemMetrics(SM_CYSMICON).max(16);
+        let bg_cx = GetSystemMetrics(SM_CXICON).max(32);
+        let bg_cy = GetSystemMetrics(SM_CYICON).max(32);
+        let res_id = std::ptr::without_provenance::<u16>(1);
+        let h_small = LoadImageW(hinst, res_id, IMAGE_ICON, sm_cx, sm_cy, LR_SHARED);
+        if !h_small.is_null() {
+            SendMessageW(hwnd, WM_SETICON, ICON_SMALL, h_small as isize);
+        }
+        let h_big = LoadImageW(hinst, res_id, IMAGE_ICON, bg_cx, bg_cy, LR_SHARED);
+        if !h_big.is_null() {
+            SendMessageW(hwnd, WM_SETICON, ICON_BIG, h_big as isize);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_exe_icon_to_active_window() {}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--self-test") {
@@ -115,6 +175,7 @@ fn main() {
 
             let core_c = core.clone();
             cx.open_window(options, move |window, cx| {
+                apply_exe_icon_to_active_window();
                 let view =
                     cx.new(|cx| KotoAppView::new(core_c, Box::new(bridge), true, window, cx));
                 cx.new(|cx| Root::new(view, window, cx))
@@ -122,5 +183,6 @@ fn main() {
             .detach();
 
             cx.activate(true);
+            apply_exe_icon_to_active_window();
         });
 }

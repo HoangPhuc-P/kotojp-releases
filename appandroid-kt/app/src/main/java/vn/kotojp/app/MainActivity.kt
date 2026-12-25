@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
@@ -28,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -160,14 +163,25 @@ class MainActivity : ComponentActivity() {
                                 // Zen-Clean TopAppBar: title + Dark Mode toggle ONLY (zero ambiguous pills!)
                                 TopAppBar(
                                     title = {
-                                        Text(
-                                            text = NAV_ITEMS[currentTab].label,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 20.sp,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                painterResource(R.drawable.ic_ui_app_mark),
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(21.dp)
+                                            )
+                                            Text(
+                                                text = NAV_ITEMS[currentTab].label,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 20.sp,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     },
                                     actions = {
                                         IconButton(onClick = { vm.toggleDarkMode() }) {
@@ -213,81 +227,115 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         ) { innerPadding ->
-                            Box(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(innerPadding)
                                     .consumeWindowInsets(innerPadding)
                                     .imePadding()
                             ) {
-                                when (currentTab) {
-                                    0 -> HomeScreen(
-                                        state = state,
-                                        onSetDailyGoal = { goal -> vm.setDailyGoal(goal) },
-                                        onStartQuickReview = {
-                                            vm.loadDueCards(-1)
-                                            practiceInitialMode = 0
-                                            practiceNavNonce += 1
-                                            currentTab = 2
-                                        },
-                                        onPracticeLeeches = {
-                                            vm.loadLeechCards()
-                                            practiceInitialMode = 0
-                                            practiceNavNonce += 1
-                                            currentTab = 2
-                                        },
-                                        onStudyLesson = { lesson ->
-                                            vm.loadLessonPracticeCards(lesson)
-                                            practiceInitialMode = 0
-                                            practiceNavNonce += 1
-                                            currentTab = 2
+                                if (state.ttsMissingVoice && !state.ttsNoticeDismissed) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "Điện thoại chưa tải giọng đọc tiếng Nhật (vào Cài đặt → Chuyển văn bản thành giọng nói để tải thêm).",
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.weight(1f).padding(end = 6.dp)
+                                            )
+                                            IconButton(
+                                                onClick = { vm.dismissTtsNotice() },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(
+                                                    painterResource(R.drawable.ic_ui_close),
+                                                    contentDescription = "Đóng",
+                                                    modifier = Modifier.size(16.dp),
+                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                                )
+                                            }
                                         }
-                                    )
-                                    1 -> DictionaryScreen(
-                                        state = state,
-                                        vm = vm,
-                                        initialQuery = dictInitialQuery,
-                                        initialLesson = dictInitialLesson,
-                                        navNonce = dictNavNonce
-                                    )
-                                    2 -> PracticeScreen(
-                                        state = state,
-                                        vm = vm,
-                                        initialMode = practiceInitialMode,
-                                        navNonce = practiceNavNonce,
-                                        onBackHome = { currentTab = 0 }
-                                    )
-                                    3 -> CoursesScreen(
-                                        state = state,
-                                        onStudyLesson = { lesson ->
-                                            vm.loadLessonPracticeCards(lesson)
-                                            practiceInitialMode = 0
-                                            practiceNavNonce += 1
-                                            currentTab = 2
-                                        },
-                                        onOpenLessonVocab = { lesson ->
-                                            dictInitialQuery = ""
-                                            dictInitialLesson = lesson
-                                            dictNavNonce += 1
-                                            currentTab = 1
-                                        }
-                                    )
-                                    4 -> StatsScreen(
-                                        state = state,
-                                        vm = vm,
-                                        onPracticeLeeches = {
-                                            vm.loadLeechCards()
-                                            practiceInitialMode = 0
-                                            practiceNavNonce += 1
-                                            currentTab = 2
-                                        },
-                                        onOpenWordInDict = { kanji ->
-                                            dictInitialQuery = kanji
-                                            dictInitialLesson = -1
-                                            dictNavNonce += 1
-                                            currentTab = 1
-                                        }
-                                    )
+                                    }
+                                }
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    when (currentTab) {
+                                        0 -> HomeScreen(
+                                            state = state,
+                                            onSetDailyGoal = { goal -> vm.setDailyGoal(goal) },
+                                            onStartQuickReview = {
+                                                vm.loadDueCards(-1)
+                                                practiceInitialMode = 0
+                                                practiceNavNonce += 1
+                                                currentTab = 2
+                                            },
+                                            onPracticeLeeches = {
+                                                vm.loadLeechCards()
+                                                practiceInitialMode = 0
+                                                practiceNavNonce += 1
+                                                currentTab = 2
+                                            },
+                                            onStudyLesson = { lesson ->
+                                                vm.loadLessonPracticeCards(lesson)
+                                                practiceInitialMode = 0
+                                                practiceNavNonce += 1
+                                                currentTab = 2
+                                            }
+                                        )
+                                        1 -> DictionaryScreen(
+                                            state = state,
+                                            vm = vm,
+                                            initialQuery = dictInitialQuery,
+                                            initialLesson = dictInitialLesson,
+                                            navNonce = dictNavNonce
+                                        )
+                                        2 -> PracticeScreen(
+                                            state = state,
+                                            vm = vm,
+                                            initialMode = practiceInitialMode,
+                                            navNonce = practiceNavNonce,
+                                            onBackHome = { currentTab = 0 }
+                                        )
+                                        3 -> CoursesScreen(
+                                            state = state,
+                                            onStudyLesson = { lesson ->
+                                                vm.loadLessonPracticeCards(lesson)
+                                                practiceInitialMode = 0
+                                                practiceNavNonce += 1
+                                                currentTab = 2
+                                            },
+                                            onOpenLessonVocab = { lesson ->
+                                                dictInitialQuery = ""
+                                                dictInitialLesson = lesson
+                                                dictNavNonce += 1
+                                                currentTab = 1
+                                            }
+                                        )
+                                        4 -> StatsScreen(
+                                            state = state,
+                                            vm = vm,
+                                            onPracticeLeeches = {
+                                                vm.loadLeechCards()
+                                                practiceInitialMode = 0
+                                                practiceNavNonce += 1
+                                                currentTab = 2
+                                            },
+                                            onOpenWordInDict = { kanji ->
+                                                dictInitialQuery = kanji
+                                                dictInitialLesson = -1
+                                                dictNavNonce += 1
+                                                currentTab = 1
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }

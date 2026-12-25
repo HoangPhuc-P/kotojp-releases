@@ -162,9 +162,16 @@ fun DictionaryScreen(
                 onClick = { showLessonPicker = true },
                 label = {
                     Text(
-                        if (lessonFilter == -1) "Bài: Tất cả ▾" else "Bài $lessonFilter ▾",
+                        if (lessonFilter == -1) "Tất cả bài học" else "Bài $lessonFilter",
                         maxLines = 1,
                         softWrap = false
+                    )
+                },
+                trailingIcon = {
+                    Icon(
+                        painterResource(R.drawable.ic_ui_chevron_down),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             )
@@ -403,16 +410,16 @@ fun DictionaryScreen(
                     ) {
                         Icon(painterResource(R.drawable.ic_ui_speaker), contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("Nghe 1.0x", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
+                        Text("Nghe", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
                     }
                     OutlinedButton(
                         onClick = { vm.speak(v.hiragana.ifBlank { v.kanji }, slow = true) },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Icon(painterResource(R.drawable.ic_ui_speaker), contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(painterResource(R.drawable.ic_ui_speaker_slow), contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("Chậm 0.7x", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
+                        Text("Nghe chậm", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

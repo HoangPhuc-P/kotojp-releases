@@ -337,12 +337,16 @@ impl Render for KotoAppView {
                         koto_button(
                             "sidebar-spotlight",
                             Some(icons::SEARCH),
-                            "Tra nhanh (Ctrl+K)",
+                            "Tra cứu nhanh",
                             ButtonVariant::Secondary,
                             36.0,
                             &theme,
                         )
                         .w_full()
+                        .tooltip(|window, cx| {
+                            gpui_component::tooltip::Tooltip::new("Phím tắt: Ctrl + K")
+                                .build(window, cx)
+                        })
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.state.open_spotlight();
                             cx.notify();
@@ -361,17 +365,6 @@ impl Render for KotoAppView {
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.toggle_theme(window, cx);
                         })),
-                    )
-                    .child(
-                        div()
-                            .pt(px(2.0))
-                            .flex()
-                            .justify_center()
-                            .font_family(FONT_UI_FAMILY)
-                            .text_size(px(11.5))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(theme.text_muted)
-                            .child(format!("v{}", self.state.update.current_version)),
                     ),
             );
 
@@ -395,6 +388,47 @@ impl Render for KotoAppView {
                     .text_color(theme.text_primary)
                     .child(self.state.active_tab.label()),
             );
+
+        // Optional dismissible notice banner when Japanese voice pack is missing
+        let tts_banner = self.state.tts_notice.clone().map(|msg| {
+            div()
+                .w_full()
+                .flex_shrink_0()
+                .bg(theme.accent_soft)
+                .border_b_1()
+                .border_color(theme.accent)
+                .px(px(22.0))
+                .py(px(8.0))
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(px(10.0))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(12.5))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(theme.on_accent_soft)
+                        .child(msg),
+                )
+                .child(
+                    koto_button(
+                        "tts-notice-close",
+                        Some(icons::CLOSE),
+                        "",
+                        ButtonVariant::Ghost,
+                        26.0,
+                        &theme,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.state.tts_notice = None;
+                        cx.notify();
+                    })),
+                )
+        });
 
         // 4. Main Active Content Area
         let active_content: AnyElement = match self.state.active_tab {
@@ -446,6 +480,19 @@ impl Render for KotoAppView {
         let overlays = render_overlays(self, &theme, window, cx);
 
         // 5. Root Shell with keyboard shortcuts
+        let mut main_col = div()
+            .flex_1()
+            .min_w(px(0.0))
+            .min_h(px(0.0))
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .child(header);
+        if let Some(banner) = tts_banner {
+            main_col = main_col.child(banner);
+        }
+        main_col = main_col.child(active_content);
+
         let mut shell = div()
             .key_context(ACTION_CONTEXT)
             .track_focus(&self.focus_handle)
@@ -517,6 +564,10 @@ impl Render for KotoAppView {
                             this.state.toggle_current_fc_favorite();
                             cx.notify();
                         }
+                        "z" | "backspace" if this.state.can_undo_fc => {
+                            this.state.undo_flashcard();
+                            cx.notify();
+                        }
                         // Lock FSRS rating keys 1-4 until the card is flipped!
                         "1" if this.state.fc_flipped => {
                             this.state.submit_flashcard_rating(ReviewRating::Again);
@@ -570,17 +621,7 @@ impl Render for KotoAppView {
                     .flex()
                     .flex_row()
                     .child(sidebar)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .min_h(px(0.0))
-                            .overflow_hidden()
-                            .flex()
-                            .flex_col()
-                            .child(header)
-                            .child(active_content),
-                    ),
+                    .child(main_col),
             );
 
         for ov in overlays {

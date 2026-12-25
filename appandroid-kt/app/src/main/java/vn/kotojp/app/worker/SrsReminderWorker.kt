@@ -88,7 +88,7 @@ class SrsReminderWorker(
         )
 
         val notif = NotificationCompat.Builder(applicationContext, channelId)
-            .setSmallIcon(R.drawable.ic_ui_flame)
+            .setSmallIcon(R.drawable.ic_ui_app_mark)
             .setContentTitle("Đến giờ ôn tập KotoJP!")
             .setContentText("Bạn có $dueCount thẻ đến giờ ôn rồi (Chuỗi $streakDays ngày).")
             .setContentIntent(pi)

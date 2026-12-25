@@ -9,6 +9,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ---
 
+## [3.1.0] - 2026-12-25
+
+### Added
+- **Flashcard Undo (`Hoàn tác`):** Added session `undo_stack` in `kotojp-core` (`can_undo_review`, `clear_review_undo`, `undo_last_review`) preserving favorite toggles, wired to UI buttons on both PC & Android plus `Z` / `Backspace` shortcuts on Windows.
+- **Quiz Integrated With Progress & SRS:** Added `submit_quiz_answer` in `kotojp-core` so every **Trắc nghiệm** answer (correct → `Good`, wrong → `Again`) counts toward daily goal, streak, 30-day heatmap, and review scheduling without interfering with the flashcard undo stack.
+- **Cross-Device Favorite Timestamp Sync:** Added `favorite_updated_at` column migration and timestamp-based conflict resolution in `import_backup_json` so both favorites and unfavorites propagate cleanly between PC and Android.
+- **Unified 26-Icon System & Brand Emblem Sync:** Added 7 new vector icons (`app-mark`, `speaker-slow`, `sparkles`, `target`, `undo`, `quiz`, `chevron-down`) in `shared-design/generate_icons.py` with a pure-Python stdlib PNG/ICO renderer fallback (no Pillow required). Synced `ic_ui_app_mark` across Android TopAppBar, Glance Widget, and notifications.
+- **Warm Persistent Windows TTS Worker:** Replaced cold per-click `powershell.exe` spawning with a single persistent hidden `System.Speech` worker receiving `rate|base64(utf8)` payloads over stdin (`<20ms` repeat latency, instant cancel-on-reclick) and emitting a friendly dismissible notice when no Japanese voice pack is installed.
+- **Exported `VOCAB_DATASET_VERSION`:** Single source of truth dataset version (`2026-12-25-v3.1.0`) exported from `kotojp-core` via UniFFI for both PC and Android.
+
+### Changed
+- **Curated Pure JLPT N3 Dataset (`data/vocab_data.json`):** Streamlined to **807 unique pure-N3 words across 20 sequential lessons (`Bài 1 → Bài 20`)**: removed 10 stray N4/N5 entries and 7 duplicate kanji entries, merged tiny lessons + added 17 core N3 compound verbs, stripped redundant `"Bài XX - "` prefixes, filled **100%** of `exampleJp`, `exampleRomaji`, `exampleVi`, and `note`, and fixed romanization typos while preserving all 790 retained word IDs.
+- **Consumer-Friendly Vietnamese UI (PC & Android):** Removed technical jargon (`FSRS v5`, `Ed25519`, `SHA-256`, `GitHub`, `.kotojp`, `1.0x`/`0.7x`, `90%`, `UAC`, `manifest`, `APK`, raw paths, Romaji filter chip on PC Dictionary, and duplicate sidebar version footer) in favor of plain learner-friendly Vietnamese copy. Moved PC keyboard shortcuts into hover tooltips and unified the Romaji toggle in **Thống kê → Cài đặt học tập**.
+- **Performance & Schema Hygiene:** Eliminated N+1 SQL `julianday` loop in `get_dashboard_stats()` using pure-Rust `parse_ymd_to_days()`, and removed unused `pitch_accent` / `furigana_json` columns from fresh SQLite schemas.
+- **Documentation & Packaging:** Added direct latest-release download buttons and logo header to `README.md`, download links to `docs/USER_GUIDE_VI.md`, updated `docs/ARCHITECTURE.md` to v3.1.0, and updated `scripts/package-windows-zip.py` quick guide (`20 bài`, clean consumer copy).
+
+### Fixed
+- **GPUI Brand Mark & Windows Taskbar Icon:** Fixed the solid-square `APP_MARK` alpha-mask tinting bug in GPUI 0.3 by switching to a transparent 24×24 `app-mark.svg` silhouette; pinned Win32 icon resource ID `"1"` in `apppc-rs/build.rs` and bound `WM_SETICON` on the active window (`std::ptr::without_provenance::<u16>(1)`).
+- **Automated Quality Invariants:** Updated Rust core tests (14 tests), headless GPUI E2E tests (7 tests), and Android unit tests (checking all 26 vector drawables and 807-word dataset invariants).
+
+---
+
 ## [3.0.0] - 2026-12-24
 
 ### Added

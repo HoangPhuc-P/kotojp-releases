@@ -24,6 +24,7 @@ import uniffi.kotojp_core.RubySegment
 import uniffi.kotojp_core.SchedulePreview
 import uniffi.kotojp_core.VocabEntry
 import uniffi.kotojp_core.parseFurigana
+import uniffi.kotojp_core.vocabDatasetVersion
 import vn.kotojp.app.update.ApkInstaller
 import vn.kotojp.app.update.GithubAppUpdater
 import vn.kotojp.app.update.UpdateCheckResult
@@ -48,6 +49,9 @@ data class UiState(
     val dueSessionId: Int = 0,
     val activeLessonFilter: Int = -1,
     val leechWords: List<VocabEntry> = emptyList(),
+    val canUndoReview: Boolean = false,
+    val ttsMissingVoice: Boolean = false,
+    val ttsNoticeDismissed: Boolean = false,
     val backupStatus: String = "",
     val backupIsError: Boolean = false,
     val updateState: UpdateUiState = UpdateUiState.Idle
@@ -101,11 +105,11 @@ class KotoJpViewModel(app: Application) : AndroidViewModel(app), TextToSpeech.On
                 val opened = KotoJpCore.open(dbFile.absolutePath)
                 core = opened
 
-                val vocabDatasetVersion = "2026-12-24-v3.0.0"
-                if (opened.vocabCount() == 0 || opened.getSetting("vocab_dataset_version") != vocabDatasetVersion) {
+                val datasetVer = vocabDatasetVersion()
+                if (opened.vocabCount() == 0 || opened.getSetting("vocab_dataset_version") != datasetVer) {
                     val vocabJson = app.assets.open("vocab_data.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
                     opened.importVocabJson(vocabJson)
-                    opened.setSetting("vocab_dataset_version", vocabDatasetVersion)
+                    opened.setSetting("vocab_dataset_version", datasetVer)
                 }
 
                 val dark = (opened.getSetting("theme_mode")
@@ -158,14 +162,25 @@ class KotoJpViewModel(app: Application) : AndroidViewModel(app), TextToSpeech.On
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             val res = tts?.setLanguage(Locale.JAPANESE)
-            ttsReady = res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED
+            val ok = res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED
+            ttsReady = ok
+            _ui.update { it.copy(ttsMissingVoice = !ok) }
         } else {
             ttsReady = false
+            _ui.update { it.copy(ttsMissingVoice = true) }
         }
     }
 
+    fun dismissTtsNotice() {
+        _ui.update { it.copy(ttsNoticeDismissed = true) }
+    }
+
     fun speak(text: String, slow: Boolean = false) {
-        if (!ttsReady || text.isBlank()) return
+        if (text.isBlank()) return
+        if (!ttsReady) {
+            _ui.update { it.copy(ttsMissingVoice = true, ttsNoticeDismissed = false) }
+            return
+        }
         tts?.setSpeechRate(if (slow) 0.7f else 0.95f)
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "koto_${System.currentTimeMillis()}")
     }
@@ -316,12 +331,14 @@ class KotoJpViewModel(app: Application) : AndroidViewModel(app), TextToSpeech.On
         val c = core ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                c.clearReviewUndo()
                 val due = c.getDueCards(lessonFilter, 25, 45)
                 _ui.update {
                     it.copy(
                         dueCards = due,
                         activeLessonFilter = lessonFilter,
-                        dueSessionId = it.dueSessionId + 1
+                        dueSessionId = it.dueSessionId + 1,
+                        canUndoReview = false
                     )
                 }
             } catch (e: CancellationException) {
@@ -336,13 +353,15 @@ class KotoJpViewModel(app: Application) : AndroidViewModel(app), TextToSpeech.On
         val c = core ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                c.clearReviewUndo()
                 val due = c.getDueCards(lesson, 25, 45)
                 val cards = due.ifEmpty { c.getLessonPracticeCards(lesson, 40) }
                 _ui.update {
                     it.copy(
                         dueCards = cards,
                         activeLessonFilter = lesson,
-                        dueSessionId = it.dueSessionId + 1
+                        dueSessionId = it.dueSessionId + 1,
+                        canUndoReview = false
                     )
                 }
             } catch (e: CancellationException) {
@@ -356,12 +375,14 @@ class KotoJpViewModel(app: Application) : AndroidViewModel(app), TextToSpeech.On
         val c = core ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                c.clearReviewUndo()
                 val leeches = c.getLeechWords(30)
                 _ui.update {
                     it.copy(
                         dueCards = leeches,
                         activeLessonFilter = -1,
-                        dueSessionId = it.dueSessionId + 1
+                        dueSessionId = it.dueSessionId + 1,
+                        canUndoReview = false
                     )
                 }
             } catch (e: CancellationException) {
@@ -393,6 +414,48 @@ class KotoJpViewModel(app: Application) : AndroidViewModel(app), TextToSpeech.On
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 c.submitReview(vocabId, rating, durationMs.coerceIn(0L, 120_000L))
+                _ui.update { it.copy(canUndoReview = c.canUndoReview()) }
+                refreshStatsOnly(c)
+                try {
+                    KotoJpWidget().updateAll(getApplication())
+                } catch (_: Exception) {
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun undoLastReview(onDone: (Boolean) -> Unit = {}) {
+        val c = core ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            var restored = false
+            try {
+                restored = c.undoLastReview() != null
+                _ui.update { it.copy(canUndoReview = c.canUndoReview()) }
+                if (restored) {
+                    refreshStatsOnly(c)
+                    try {
+                        KotoJpWidget().updateAll(getApplication())
+                    } catch (_: Exception) {
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            withContext(Dispatchers.Main) {
+                onDone(restored)
+            }
+        }
+    }
+
+    fun submitQuizAnswer(vocabId: String, isCorrect: Boolean, durationMs: Long) {
+        val c = core ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                c.submitQuizAnswer(vocabId, isCorrect, durationMs.coerceIn(0L, 120_000L))
                 refreshStatsOnly(c)
                 try {
                     KotoJpWidget().updateAll(getApplication())

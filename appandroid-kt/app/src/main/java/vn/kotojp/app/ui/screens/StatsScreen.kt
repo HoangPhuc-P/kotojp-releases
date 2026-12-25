@@ -86,7 +86,7 @@ fun StatsScreen(
             try {
                 appContext.startActivity(ApkInstaller.buildInstallApkIntent(appContext, apkFile))
             } catch (_: ActivityNotFoundException) {
-                vm.setBackupStatus("Không tìm thấy trình cài đặt APK trên thiết bị.", isError = true)
+                vm.setBackupStatus("Không tìm thấy trình cài đặt bản cập nhật trên điện thoại.", isError = true)
             }
         }
     }
@@ -116,7 +116,7 @@ fun StatsScreen(
                 appContext.contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(json.toByteArray(Charsets.UTF_8))
                 }
-                vm.setBackupStatus("Đã lưu bản sao lưu .kotojp thành công!", isError = false)
+                vm.setBackupStatus("Đã lưu bản sao lưu thành công!", isError = false)
             } catch (e: Exception) {
                 vm.setBackupStatus("Lỗi xuất sao lưu: ${e.message}", isError = true)
             }
@@ -184,7 +184,7 @@ fun StatsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Hiển thị Romaji phiên âm", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Text("Hiển thị phiên âm chữ cái (Romaji)", fontWeight = FontWeight.Medium, fontSize = 14.sp)
                     Switch(checked = state.showRomaji, onCheckedChange = { vm.toggleShowRomaji() })
                 }
                 Row(
@@ -288,7 +288,7 @@ fun StatsScreen(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Sao lưu & Khôi phục", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text(
-                    "Lưu toàn bộ tiến độ FSRS, từ yêu thích và lịch sử ôn tập ra tệp .kotojp.",
+                    "Lưu tiến độ học tập ra tệp riêng để cất giữ hoặc chuyển sang điện thoại, máy tính khác.",
                     fontSize = 12.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -405,31 +405,12 @@ fun StatsScreen(
                     is UpdateUiState.Available -> {
                         val rel = upd.update
                         val sizeMb = String.format(Locale.US, "%.1f MB", rel.sizeBytes.toDouble() / (1024.0 * 1024.0))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                "Có bản mới v${rel.versionName} • $sizeMb",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = kotoColors.accentText,
-                                modifier = Modifier.align(Alignment.CenterVertically)
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = kotoColors.goodBg,
-                                modifier = Modifier.align(Alignment.CenterVertically)
-                            ) {
-                                Text(
-                                    "Đã xác thực Ed25519",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = kotoColors.goodFg,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
+                        Text(
+                            "Có bản mới v${rel.versionName} • $sizeMb",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = kotoColors.accentText
+                        )
                         if (rel.releaseNotes.isNotBlank()) {
                             Text(
                                 rel.releaseNotes,
@@ -490,7 +471,7 @@ fun StatsScreen(
             },
             title = { Text("Cho phép KotoJP cài bản cập nhật") },
             text = {
-                Text("Cần bật quyền 'Cài đặt ứng dụng không xác định' cho riêng KotoJP (chỉ bật 1 lần, không cần bật Gỡ lỗi USB).")
+                Text("Hãy bật quyền cho phép cài đặt bản cập nhật trong phần Cài đặt của điện thoại (chỉ cần bật một lần).")
             },
             confirmButton = {
                 Button(onClick = {

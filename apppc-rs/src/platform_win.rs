@@ -70,6 +70,7 @@ struct TtsRequest {
 struct TtsGuard {
     shutting_down: bool,
     active_child: Option<std::process::Child>,
+    active_stdin: Option<std::process::ChildStdin>,
 }
 
 #[derive(Clone)]
@@ -79,13 +80,14 @@ pub struct WindowsShutdownHandle {
 }
 
 impl WindowsShutdownHandle {
-    /// Cleanly terminate any active TTS worker thread or child `powershell.exe` process.
+    /// Cleanly terminate the warm TTS worker thread and child `powershell.exe` process.
     pub fn shutdown(&self) {
         if let Ok(mut tx) = self.tts_tx.lock() {
             tx.take();
         }
         if let Ok(mut st) = self.tts_state.lock() {
             st.shutting_down = true;
+            st.active_stdin.take();
             if let Some(mut ch) = st.active_child.take() {
                 let _ = ch.kill();
                 let _ = ch.wait();
@@ -147,7 +149,9 @@ impl WindowsPlatformBridge {
         }
         let (tts_tx, tts_rx) = mpsc::channel::<TtsRequest>();
         let tts_state = Arc::clone(&self.shutdown.tts_state);
-        std::thread::spawn(move || tts_worker_loop(tts_rx, tts_state));
+        let ev_tx = self.ev_tx.clone();
+        let sig_tx = self.sig_tx.clone();
+        std::thread::spawn(move || tts_worker_loop(tts_rx, tts_state, ev_tx, sig_tx));
         *guard = Some(tts_tx.clone());
         Some(tts_tx)
     }
@@ -159,60 +163,172 @@ impl Drop for WindowsPlatformBridge {
     }
 }
 
-fn tts_worker_loop(rx: mpsc::Receiver<TtsRequest>, tts_state: Arc<Mutex<TtsGuard>>) {
+#[cfg(target_os = "windows")]
+fn spawn_warm_tts(
+    tts_state: &Arc<Mutex<TtsGuard>>,
+    ev_tx: &mpsc::Sender<PlatformEvent>,
+    sig_tx: &async_channel::Sender<()>,
+) -> bool {
+    use std::io::{BufRead, BufReader};
+    use std::os::windows::process::CommandExt;
+
+    let ps = "\
+Add-Type -AssemblyName System.Speech; \
+$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \
+$jp = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like 'ja*' } | Select-Object -First 1; \
+if (-not $jp) { [Console]::Out.WriteLine('NO_JA'); [Console]::Out.Flush(); exit 0 }; \
+$s.SelectVoice($jp.VoiceInfo.Name); \
+[Console]::Out.WriteLine('READY'); [Console]::Out.Flush(); \
+while (($line = [Console]::In.ReadLine()) -ne $null) { \
+  $parts = $line.Split('|', 2); \
+  if ($parts.Length -eq 2) { \
+    try { \
+      $s.Rate = [int]$parts[0]; \
+      $bytes = [Convert]::FromBase64String($parts[1]); \
+      $txt = [System.Text.Encoding]::UTF8.GetString($bytes); \
+      $s.SpeakAsyncCancelAll(); \
+      [void]$s.SpeakAsync($txt); \
+    } catch {} \
+  } \
+}";
+
+    let mut cmd = std::process::Command::new("powershell.exe");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        ps,
+    ])
+    .stdin(std::process::Stdio::piped())
+    .stdout(std::process::Stdio::piped())
+    .stderr(std::process::Stdio::null())
+    .creation_flags(0x08000000);
+
+    let Ok(mut child) = cmd.spawn() else {
+        let _ = ev_tx.send(PlatformEvent::TtsNotice(
+            "Không thể khởi động giọng đọc trên máy tính này.".into(),
+        ));
+        let _ = sig_tx.try_send(());
+        return false;
+    };
+
+    let Some(stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return false;
+    };
+    let mut reader = BufReader::new(stdout);
+    let mut status_line = String::new();
+    let _ = reader.read_line(&mut status_line);
+    let status = status_line.trim();
+
+    if status == "NO_JA" {
+        let _ = child.wait();
+        let _ = ev_tx.send(PlatformEvent::TtsNotice(
+            "Máy tính chưa cài gói giọng đọc tiếng Nhật. Hãy vào Cài đặt Windows → Thời gian & ngôn ngữ → Giọng nói để thêm tiếng Nhật.".into(),
+        ));
+        let _ = sig_tx.try_send(());
+        return false;
+    }
+
+    if status != "READY" {
+        let _ = child.kill();
+        let _ = child.wait();
+        return false;
+    }
+
+    let stdin = child.stdin.take();
+    if let Ok(mut st) = tts_state.lock() {
+        if st.shutting_down {
+            drop(stdin);
+            let _ = child.kill();
+            let _ = child.wait();
+            return false;
+        }
+        st.active_stdin = stdin;
+        st.active_child = Some(child);
+        true
+    } else {
+        drop(stdin);
+        let _ = child.kill();
+        let _ = child.wait();
+        false
+    }
+}
+
+fn tts_worker_loop(
+    rx: mpsc::Receiver<TtsRequest>,
+    tts_state: Arc<Mutex<TtsGuard>>,
+    ev_tx: mpsc::Sender<PlatformEvent>,
+    sig_tx: async_channel::Sender<()>,
+) {
+    #[cfg(target_os = "windows")]
+    let mut no_ja_notified = false;
+
     while let Ok(mut req) = rx.recv() {
         while let Ok(newer) = rx.try_recv() {
             req = newer;
         }
-        // Reap any previous child before spawning a new one.
-        if let Ok(mut st) = tts_state.lock() {
-            if st.shutting_down {
-                break;
-            }
-            if let Some(mut ch) = st.active_child.take() {
-                let _ = ch.kill();
-                let _ = ch.wait();
-            }
+        if let Ok(st) = tts_state.lock()
+            && st.shutting_down
+        {
+            break;
         }
+
         #[cfg(target_os = "windows")]
         {
-            use std::os::windows::process::CommandExt;
-            let sapi_rate = if req.rate < 0.85 { "-3" } else { "0" };
-            // Pass user/dataset text strictly through environment variables — zero string interpolation!
-            let ps = "\
-Add-Type -AssemblyName System.Speech; \
-$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \
-$jp = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like 'ja*' } | Select-Object -First 1; \
-if ($jp) { $s.SelectVoice($jp.VoiceInfo.Name) }; \
-$s.Rate = [int]$env:KOTOJP_TTS_RATE; \
-$s.Speak($env:KOTOJP_TTS_TEXT);";
+            use base64::Engine as _;
+            use std::io::Write;
 
-            let mut cmd = std::process::Command::new("powershell.exe");
-            cmd.args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", ps])
-                .env("KOTOJP_TTS_TEXT", &req.text)
-                .env("KOTOJP_TTS_RATE", sapi_rate)
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .creation_flags(0x08000000);
-
-            if let Ok(mut st) = tts_state.lock() {
-                if st.shutting_down {
-                    break;
+            let has_alive = if let Ok(mut st) = tts_state.lock() {
+                if let Some(ch) = st.active_child.as_mut() {
+                    ch.try_wait().ok().flatten().is_none() && st.active_stdin.is_some()
+                } else {
+                    false
                 }
-                if let Ok(child) = cmd.spawn() {
-                    st.active_child = Some(child);
+            } else {
+                false
+            };
+
+            if !has_alive {
+                if no_ja_notified {
+                    continue;
+                }
+                if !spawn_warm_tts(&tts_state, &ev_tx, &sig_tx) {
+                    no_ja_notified = true;
+                    continue;
+                }
+            }
+
+            let sapi_rate = if req.rate < 0.85 { "-3" } else { "0" };
+            let encoded = base64::engine::general_purpose::STANDARD.encode(req.text.as_bytes());
+            let payload = format!("{sapi_rate}|{encoded}\n");
+
+            if let Ok(mut st) = tts_state.lock()
+                && let Some(stdin) = st.active_stdin.as_mut()
+                && stdin.write_all(payload.as_bytes()).is_ok()
+            {
+                let _ = stdin.flush();
+            } else if let Ok(mut st) = tts_state.lock() {
+                st.active_stdin.take();
+                if let Some(mut ch) = st.active_child.take() {
+                    let _ = ch.kill();
+                    let _ = ch.wait();
                 }
             }
         }
         #[cfg(not(target_os = "windows"))]
-        let _ = req;
+        let _ = (&req, &ev_tx, &sig_tx);
     }
 
-    if let Ok(mut st) = tts_state.lock()
-        && let Some(mut ch) = st.active_child.take()
-    {
-        let _ = ch.kill();
-        let _ = ch.wait();
+    if let Ok(mut st) = tts_state.lock() {
+        st.active_stdin.take();
+        if let Some(mut ch) = st.active_child.take() {
+            let _ = ch.kill();
+            let _ = ch.wait();
+        }
     }
 }
 

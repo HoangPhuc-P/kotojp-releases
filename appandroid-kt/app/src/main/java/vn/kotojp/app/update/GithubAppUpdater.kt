@@ -58,7 +58,7 @@ object GithubAppUpdater {
     ): UpdateCheckResult {
         val apiUrl = "https://api.github.com/repos/$repo/releases/latest"
         if (!UpdateVerifier.isAllowedHttpsUrl(apiUrl, repo)) {
-            throw IOException("Địa chỉ repository GitHub không hợp lệ.")
+            throw IOException("Nguồn cập nhật không hợp lệ.")
         }
 
         val prevCache = etagCache?.takeIf { it.repo.equals(repo, ignoreCase = true) }
@@ -76,10 +76,10 @@ object GithubAppUpdater {
             val code = conn.responseCode
             when (code) {
                 304 -> prevCache?.body
-                    ?: throw IOException("Không có dữ liệu bộ nhớ đệm từ GitHub.")
-                404 -> throw IOException("Chưa có bản phát hành chính thức nào trên GitHub.")
+                    ?: throw IOException("Chưa có dữ liệu cập nhật. Vui lòng thử lại.")
+                404 -> throw IOException("Chưa có bản cập nhật mới nào.")
                 403, 429 -> throw IOException(
-                    "GitHub đang giới hạn tốc độ truy vấn, vui lòng thử lại sau ít phút."
+                    "Máy chủ đang bận, vui lòng thử lại sau ít phút."
                 )
                 in 200..299 -> {
                     val body = String(readBytesBounded(conn.inputStream, 2 * 1024 * 1024), Charsets.UTF_8)
@@ -88,7 +88,7 @@ object GithubAppUpdater {
                     }
                     body
                 }
-                else -> throw IOException("GitHub trả về mã lỗi HTTP $code.")
+                else -> throw IOException("Không thể kiểm tra cập nhật lúc này. Vui lòng thử lại sau.")
             }
         } finally {
             conn.disconnect()
@@ -154,13 +154,13 @@ object GithubAppUpdater {
                 }
             }
             fetched ?: throw IOException(
-                "Bản phát hành $tagName thiếu metadata xác thực từ updater-metadata (${lastErr?.message ?: "unknown"})."
+                "Bản cập nhật $tagName thiếu thông tin xác thực. Vui lòng thử lại sau."
             )
         }
         val sigText = String(sigBytes, Charsets.UTF_8)
 
         if (!UpdateVerifier.verifyEd25519Signature(manifestBytes, sigText, publicKeyB64)) {
-            throw IOException("Xác thực chữ ký số Ed25519 thất bại! Đã từ chối bản cập nhật.")
+            throw IOException("Bản cập nhật không an toàn hoặc đã bị thay đổi. Đã hủy cài đặt.")
         }
 
         return verifyManifestObject(
@@ -185,19 +185,19 @@ object GithubAppUpdater {
     ): UpdateCheckResult {
         val m = JSONObject(manifestJson)
         if (m.optInt("schema_version", 0) != 1) {
-            throw IOException("Phiên bản manifest không được hỗ trợ.")
+            throw IOException("Định dạng bản cập nhật không được hỗ trợ.")
         }
         val manifestRepo = m.optString("repo", "").trim()
         if (!manifestRepo.equals(expectedRepo, ignoreCase = true)) {
-            throw IOException("Manifest không khớp với repository chính thức.")
+            throw IOException("Nguồn bản cập nhật không hợp lệ.")
         }
         val manifestTag = m.optString("tag", "").trim()
         if (manifestTag != expectedTag) {
-            throw IOException("Tag phiên bản trong manifest không khớp với Release.")
+            throw IOException("Thông tin phiên bản mới không đồng nhất. Vui lòng thử lại sau.")
         }
         val manifestVersion = m.optString("version", "").trim()
         val and = m.optJSONObject("android")
-            ?: throw IOException("Bản phát hành chưa có gói cập nhật cho Android.")
+            ?: throw IOException("Bản cập nhật này chưa hỗ trợ điện thoại Android.")
 
         val filename = and.optString("filename", "KotoJP-android.apk")
         val versionCode = and.optInt("version_code", 0)
@@ -206,15 +206,15 @@ object GithubAppUpdater {
         val dlUrl = and.optString("download_url", "").trim()
 
         if (sizeBytes <= 0L || sha256.length != 64 || !sha256.all { it in '0'..'9' || it in 'a'..'f' }) {
-            throw IOException("Thông tin SHA-256 hoặc kích thước trong manifest không hợp lệ.")
+            throw IOException("Thông tin kiểm tra an toàn bản cập nhật không hợp lệ.")
         }
         if (!UpdateVerifier.isAllowedHttpsUrl(dlUrl, expectedRepo)) {
-            throw IOException("Liên kết tải APK không thuộc máy chủ GitHub hợp lệ.")
+            throw IOException("Liên kết tải bản cập nhật không an toàn.")
         }
         val actualAssetSize = assetSizes[filename]
-            ?: throw IOException("Không tìm thấy tệp $filename trên GitHub Release.")
+            ?: throw IOException("Chưa tìm thấy tệp cập nhật cho điện thoại.")
         if (actualAssetSize != sizeBytes) {
-            throw IOException("Kích thước tệp trên GitHub không khớp với manifest đã ký.")
+            throw IOException("Thông tin tệp cập nhật không đồng nhất. Vui lòng thử lại sau.")
         }
 
         if (!UpdateVerifier.isValidUpgrade(manifestVersion, versionCode, currentVersionName, currentVersionCode)) {
@@ -262,7 +262,7 @@ object GithubAppUpdater {
                 val loc = conn.getHeaderField("Location")
                 conn.disconnect()
                 if (loc.isNullOrBlank() || redirects >= 5) {
-                    throw IOException("Chuyển hướng tải từ GitHub không hợp lệ (HTTP $code).")
+                    throw IOException("Không thể tải bản cập nhật lúc này. Vui lòng thử lại.")
                 }
                 currentUrl = URL(urlObj, loc).toString()
                 redirects++
@@ -270,7 +270,7 @@ object GithubAppUpdater {
             }
             if (code !in 200..299) {
                 conn.disconnect()
-                throw IOException("Không tải được dữ liệu từ GitHub (HTTP $code).")
+                throw IOException("Không thể tải bản cập nhật lúc này. Vui lòng thử lại.")
             }
             return conn
         }
@@ -356,7 +356,7 @@ object GithubAppUpdater {
                         if (read == -1) break
                         totalRead += read
                         if (totalRead > update.sizeBytes) {
-                            throw IOException("Kích thước APK tải về vượt quá manifest đã ký.")
+                            throw IOException("Tệp tải về không hợp lệ. Vui lòng thử lại.")
                         }
                         output.write(buf, 0, read)
                         if (totalRead - lastReported >= 64 * 1024 || totalRead == update.sizeBytes) {
@@ -370,13 +370,13 @@ object GithubAppUpdater {
             onProgress(totalRead, update.sizeBytes)
 
             if (totalRead != update.sizeBytes) {
-                throw IOException("Tải thiếu dữ liệu ($totalRead / ${update.sizeBytes} bytes).")
+                throw IOException("Tải bản cập nhật bị thiếu dữ liệu. Vui lòng thử lại.")
             }
 
-            onStage("Đang xác thực SHA-256 & chữ ký APK...")
+            onStage("Đang kiểm tra độ an toàn của bản cập nhật...")
             val actualSha = UpdateVerifier.sha256Hex(partFile)
             if (!actualSha.equals(update.sha256Hex, ignoreCase = true)) {
-                throw IOException("Mã kiểm tra SHA-256 không khớp! Đã hủy cài đặt.")
+                throw IOException("Tệp tải về không an toàn hoặc bị lỗi. Đã hủy cài đặt.")
             }
 
             ApkInstaller.verifyDownloadedApk(context, partFile, update.versionCode).getOrThrow()

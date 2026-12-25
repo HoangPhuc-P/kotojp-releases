@@ -1,7 +1,7 @@
 use crate::app::KotoAppView;
 use crate::assets::{FONT_JP_FAMILY, FONT_UI_FAMILY, icons};
 use crate::components::{
-    ButtonVariant, koto_badge, koto_button, koto_button_truncated, koto_card, koto_chip,
+    ButtonVariant, koto_badge, koto_button, koto_card, koto_chip, koto_dropdown_button,
     koto_furigana, koto_soft_card, svg_icon,
 };
 use crate::theme::KotoTheme;
@@ -51,14 +51,14 @@ fn render_vocab_list_pane(
     cx: &mut Context<KotoAppView>,
 ) -> AnyElement {
     let lesson_label = if app.state.lesson_filter <= 0 {
-        "Tất cả bài ▾".to_string()
+        "Tất cả bài học".to_string()
     } else {
         app.state
             .lessons
             .iter()
             .find(|l| l.lesson == app.state.lesson_filter)
-            .map(|l| format!("Bài {} · {} ▾", l.lesson, l.title))
-            .unwrap_or_else(|| format!("Bài {} ▾", app.state.lesson_filter))
+            .map(|l| format!("Bài {} · {}", l.lesson, l.title))
+            .unwrap_or_else(|| format!("Bài {}", app.state.lesson_filter))
     };
 
     let has_active_filter = !app.state.search_query.trim().is_empty()
@@ -86,31 +86,16 @@ fn render_vocab_list_pane(
                 .justify_between()
                 .gap(px(8.0))
                 .child(
-                    koto_button_truncated(
+                    koto_dropdown_button(
                         "dict-lesson-toggle",
                         Some(icons::BOOK),
                         lesson_label,
-                        ButtonVariant::Secondary,
                         32.0,
                         theme,
                     )
                     .flex_1()
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.state.lesson_picker_open = !this.state.lesson_picker_open;
-                        cx.notify();
-                    })),
-                )
-                .child(
-                    koto_chip(
-                        "dict-toggle-romaji",
-                        None,
-                        "Romaji",
-                        app.state.show_romaji,
-                        theme,
-                    )
-                    .flex_shrink_0()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.state.toggle_show_romaji();
                         cx.notify();
                     })),
                 ),
@@ -549,7 +534,7 @@ fn render_vocab_detail_pane(
                 koto_button(
                     "dict-speak-fast",
                     Some(icons::SPEAKER),
-                    "Nghe 1.0x",
+                    "Nghe",
                     ButtonVariant::Secondary,
                     34.0,
                     theme,
@@ -562,7 +547,7 @@ fn render_vocab_detail_pane(
                 koto_button(
                     "dict-speak-slow",
                     Some(icons::SPEAKER_SLOW),
-                    "Đọc chậm 0.7x",
+                    "Nghe chậm",
                     ButtonVariant::Secondary,
                     34.0,
                     theme,

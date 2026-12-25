@@ -1,4 +1,4 @@
-# KotoJP Technical Architecture (v3.0.0)
+# KotoJP Technical Architecture (v3.1.0)
 
 KotoJP follows a **shared-core, native-shell** architecture: all domain logic, persistence, Japanese search normalization, spaced repetition, quiz generation, and `.kotojp` backup merging live in a single Rust crate (`kotojp-core`), consumed natively by both Windows Desktop (`apppc-rs` + `kotojp-ui`) and Android (`appandroid-kt`).
 
@@ -8,14 +8,15 @@ KotoJP follows a **shared-core, native-shell** architecture: all domain logic, p
 
 | Module | File | Responsibility |
 | :--- | :--- | :--- |
-| **Database & Search** | `src/db.rs` | Embedded SQLite (`WAL`, `busy_timeout = 5000`) with FTS5 + escaped `LIKE` ranking across Kanji, Hiragana/Katakana, Romaji, Han-Viet, and accent-stripped Vietnamese; unlimited streak math; quiz generator; `.kotojp` backup merge |
+| **Database & Search** | `src/db.rs` | Embedded SQLite (`WAL`, `busy_timeout = 5000`) with FTS5 + escaped `LIKE` ranking; O(N) pure-Rust calendar streak math; flashcard `undo_stack`; quiz-to-SRS integration; backup merge with `favorite_updated_at` cross-device sync |
 | **Spaced Repetition** | `src/fsrs.rs` | FSRS v5 19-weight scheduler (`New`, `Learning`, `Review`, `Relearning`), fractional `elapsed_days`, pre-update `D` transitions, interval previews, and `>= 14`-day mastery |
 | **Japanese Text** | `src/japanese.rs` | NFC/NFD Vietnamese & macron diacritic stripping, Romaji normalization, Katakana→Hiragana folding, and okurigana/bracket-aware Furigana ruby segmentation |
 | **Data Models & Errors** | `src/models.rs`, `src/error.rs` | Streamlined UniFFI records/enums and Vietnamese user-friendly `KotoJpError` |
 | **UniFFI Exports** | `src/lib.rs`, `src/bin/uniffi_bindgen.rs` | Generates Kotlin bindings (`uniffi.kotojp_core`) for Android |
 
 ### Single Source of Truth Dataset
-- `data/vocab_data.json` — **807 curated JLPT N3 vocabulary entries across 22 lessons**, embedded at compile time on PC (`include_str!`) and bundled directly into Android APK assets via Gradle `sourceSets.main.assets.srcDirs("../../data")`.
+- `data/vocab_data.json` — **807 pure JLPT N3 vocabulary entries across 20 sequential lessons (`Bài 1 → Bài 20`)** with 100% Japanese/Romaji/Vietnamese examples and memory tips, embedded at compile time on PC (`include_str!`) and bundled directly into Android APK assets via Gradle `sourceSets.main.assets.srcDirs("../../data")`.
+- `VOCAB_DATASET_VERSION` is exported once from `kotojp-core/src/lib.rs` (via UniFFI) so PC and Android stay in sync.
 
 ---
 
@@ -26,7 +27,8 @@ KotoJP follows a **shared-core, native-shell** architecture: all domain logic, p
 - **Desktop Host (`apppc-rs/`):**
   - Portable `KotoJP-windows-x64.zip` (`KotoJP/KotoJP.exe`, `HuongDanSuDung.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt`) storing data in `kotojp_data/kotojp.db` next to the executable (with legacy `nihongo_data/nihongo.db` + `-wal`/`-shm` migration).
   - Clean `QuitMode::LastWindowClosed` lifecycle with zero tray or idle background polling; in-app Spotlight (`Ctrl+K` / `Ctrl+Shift+J`) with arrow-key selection; native `rfd` dialogs for `.kotojp` backup/restore.
-  - Safe Windows SAPI Japanese TTS passing text & rate via environment variables.
+  - Warm persistent Windows SAPI Japanese TTS worker passing base64 UTF-8 payloads over stdin (`<20ms` repeat latency, zero injection risk, friendly missing-voice notice when no `ja-*` voice is installed).
+  - Native Win32 `WM_SETICON` window/taskbar icon binding (`resource id 1`) and unified 26-icon SVG asset bundle generated from `shared-design/generate_icons.py` (incl. transparent `app-mark.svg`).
   - Native Win32 `MessageBoxW` error reporting on startup failures and `--self-test --self-test-out <path>` verification flag.
 
 ---

@@ -111,6 +111,11 @@ fun HomeScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         GOAL_PRESETS.forEach { (g, lbl) ->
                             val isRec = g == 20
+                            val iconRes = when (g) {
+                                10 -> R.drawable.ic_ui_target
+                                20 -> R.drawable.ic_ui_flame
+                                else -> R.drawable.ic_ui_sparkles
+                            }
                             if (isRec) {
                                 Button(
                                     onClick = { onSetDailyGoal(g) },
@@ -118,7 +123,9 @@ fun HomeScreen(
                                     contentPadding = PaddingValues(horizontal = 4.dp),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Text(lbl, fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                                    Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(lbl, fontSize = 11.sp, maxLines = 1, softWrap = false)
                                 }
                             } else {
                                 OutlinedButton(
@@ -127,7 +134,9 @@ fun HomeScreen(
                                     contentPadding = PaddingValues(horizontal = 4.dp),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Text(lbl, fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                                    Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(lbl, fontSize = 11.sp, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -154,7 +163,7 @@ fun HomeScreen(
                     lineHeight = 27.sp
                 )
                 Text(
-                    text = if (stats.dueCount > 0) "Thuật toán FSRS v5 nhắc đúng lúc bạn sắp quên."
+                    text = if (stats.dueCount > 0) "Ôn lại đúng lúc sắp quên giúp bạn nhớ từ vựng lâu và tự nhiên hơn."
                     else "Bạn có thể học thêm từ mới hoặc ôn lại các bài đã học.",
                     color = Color(0xFFEEF2FF),
                     fontSize = 13.sp
@@ -220,7 +229,7 @@ fun HomeScreen(
         ) {
             StatMiniCard(
                 title = "Chuỗi học",
-                value = "${stats.streakDays}d",
+                value = "${stats.streakDays} ngày",
                 sub = "Hôm nay: ${stats.reviewedToday}",
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
@@ -231,9 +240,9 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
             StatMiniCard(
-                title = "Ghi nhớ",
+                title = "Tỉ lệ nhớ",
                 value = if (stats.retentionRate > 0.0) String.format(Locale.US, "%.0f%%", stats.retentionRate) else "—",
-                sub = if (stats.retentionRate > 0.0) "Mục tiêu: 90%" else "Chưa ôn",
+                sub = if (stats.retentionRate > 0.0) "Dựa trên lượt ôn" else "Chưa ôn",
                 modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
@@ -250,13 +259,24 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        "Bạn có ${stats.leechCount} từ hay quên — ôn lại ngay!",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
-                    )
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_ui_sparkles),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            "Bạn có ${stats.leechCount} từ hay quên — ôn lại ngay!",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
                     TextButton(
                         onClick = onPracticeLeeches,
                         modifier = Modifier.heightIn(min = 48.dp)

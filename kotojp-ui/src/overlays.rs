@@ -191,11 +191,15 @@ fn render_spotlight_modal(
                             koto_button(
                                 "spotlight-close",
                                 Some(icons::CLOSE),
-                                "Esc",
+                                "",
                                 ButtonVariant::Ghost,
                                 28.0,
                                 theme,
                             )
+                            .tooltip(|window, cx| {
+                                gpui_component::tooltip::Tooltip::new("Đóng (Esc)")
+                                    .build(window, cx)
+                            })
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.state.spotlight_open = false;
                                 cx.notify();

@@ -135,7 +135,7 @@ pub fn render_home(
         "Hoàn thành mục tiêu hôm nay!".to_string()
     };
     let sub_copy = if due > 0 {
-        "Thuật toán FSRS v5 nhắc đúng lúc bạn sắp quên. Bắt đầu phiên ôn ngắn 5 phút."
+        "Ôn lại đúng lúc sắp quên giúp bạn nhớ từ vựng lâu và tự nhiên hơn."
     } else {
         "Bạn có thể học thêm từ mới hoặc ôn lại các bài đã học bất cứ lúc nào."
     };
@@ -257,14 +257,14 @@ pub fn render_home(
             theme.text_primary,
         ),
         (
-            "ĐỘ GHI NHỚ",
+            "TỈ LỆ NHỚ",
             if app.state.stats.retention_rate > 0.0 {
                 format!("{:.1}%", app.state.stats.retention_rate)
             } else {
                 "—".to_string()
             },
             if app.state.stats.retention_rate > 0.0 {
-                "Mục tiêu chuẩn: 90%".to_string()
+                "Dựa trên các lượt ôn".to_string()
             } else {
                 "Chưa có lượt ôn nào".to_string()
             },

@@ -116,6 +116,13 @@ fun PracticeScreen(
                     selected = mode == idx,
                     onClick = { mode = idx },
                     shape = SegmentedButtonDefaults.itemShape(index = idx, count = PRACTICE_MODES.size),
+                    icon = {
+                        Icon(
+                            painterResource(if (idx == 0) R.drawable.ic_ui_layers else R.drawable.ic_ui_quiz),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
                     label = {
                         Text(label, fontSize = 12.5.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
@@ -142,6 +149,7 @@ private fun FlashcardSubScreen(
     var flipped by remember(state.dueSessionId, navNonce) { mutableStateOf(false) }
     var sessionTotal by remember(state.dueSessionId, navNonce) { mutableIntStateOf(0) }
     var sessionCorrect by remember(state.dueSessionId, navNonce) { mutableIntStateOf(0) }
+    var ratingHistory by remember(state.dueSessionId, navNonce) { mutableStateOf(emptyList<Boolean>()) }
     var cardShownAt by remember(state.dueSessionId, navNonce) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var preview by remember { mutableStateOf<SchedulePreview?>(null) }
     var showLessonPicker by remember { mutableStateOf(false) }
@@ -200,7 +208,7 @@ private fun FlashcardSubScreen(
                         }
                         Button(
                             onClick = {
-                                idx = 0; flipped = false; sessionTotal = 0; sessionCorrect = 0
+                                idx = 0; flipped = false; sessionTotal = 0; sessionCorrect = 0; ratingHistory = emptyList()
                                 if (state.activeLessonFilter > 0) vm.loadLessonPracticeCards(state.activeLessonFilter)
                                 else vm.loadDueCards(-1)
                             },
@@ -211,6 +219,29 @@ private fun FlashcardSubScreen(
                                 maxLines = 1,
                                 softWrap = false
                             )
+                        }
+                    }
+                    if (state.canUndoReview && idx > 0) {
+                        OutlinedButton(
+                            onClick = {
+                                vm.undoLastReview { ok ->
+                                    if (ok) {
+                                        idx = (idx - 1).coerceAtLeast(0)
+                                        sessionTotal = (sessionTotal - 1).coerceAtLeast(0)
+                                        val last = ratingHistory.lastOrNull()
+                                        if (last != null) {
+                                            ratingHistory = ratingHistory.dropLast(1)
+                                            if (last) sessionCorrect = (sessionCorrect - 1).coerceAtLeast(0)
+                                        }
+                                        flipped = true
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                        ) {
+                            Icon(painterResource(R.drawable.ic_ui_undo), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Hoàn tác thẻ vừa chấm", maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -247,14 +278,43 @@ private fun FlashcardSubScreen(
                 onClick = { showLessonPicker = true },
                 label = {
                     Text(
-                        "${idx + 1}/${cards.size} · " + if (state.activeLessonFilter > 0) "Bài ${state.activeLessonFilter} ▾" else "Bài ${card.lesson} ▾",
+                        "${idx + 1}/${cards.size} · " + if (state.activeLessonFilter > 0) "Bài ${state.activeLessonFilter}" else "Bài ${card.lesson}",
                         fontSize = 12.sp,
                         maxLines = 1,
                         softWrap = false
                     )
+                },
+                trailingIcon = {
+                    Icon(
+                        painterResource(R.drawable.ic_ui_chevron_down),
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
             )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (state.canUndoReview && idx > 0) {
+                    OutlinedButton(
+                        onClick = {
+                            vm.undoLastReview { ok ->
+                                if (ok) {
+                                    idx = (idx - 1).coerceAtLeast(0)
+                                    sessionTotal = (sessionTotal - 1).coerceAtLeast(0)
+                                    val last = ratingHistory.lastOrNull()
+                                    if (last != null) {
+                                        ratingHistory = ratingHistory.dropLast(1)
+                                        if (last) sessionCorrect = (sessionCorrect - 1).coerceAtLeast(0)
+                                    }
+                                    flipped = true
+                                }
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = 40.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp)
+                    ) {
+                        Icon(painterResource(R.drawable.ic_ui_undo), contentDescription = "Hoàn tác", modifier = Modifier.size(16.dp))
+                    }
+                }
                 OutlinedButton(
                     onClick = {
                         vm.shuffleRemainingDueCards(idx)
@@ -339,7 +399,7 @@ private fun FlashcardSubScreen(
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            "Chạm vào thẻ để lật đáp án",
+                            "Chạm vào thẻ để xem đáp án",
                             fontSize = 12.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -463,9 +523,11 @@ private fun FlashcardSubScreen(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     val elapsed = (SystemClock.elapsedRealtime() - cardShownAt).coerceIn(0L, 120_000L)
+                                    val passed = spec.rating != ReviewRating.AGAIN
                                     vm.submitReview(card.id, spec.rating, elapsed)
                                     sessionTotal += 1
-                                    if (spec.rating != ReviewRating.AGAIN) sessionCorrect += 1
+                                    if (passed) sessionCorrect += 1
+                                    ratingHistory = ratingHistory + passed
                                     idx += 1
                                     flipped = false
                                 },
@@ -511,6 +573,7 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
     var idx by remember { mutableIntStateOf(0) }
     var score by remember { mutableIntStateOf(0) }
     var selectedIdx by remember { mutableIntStateOf(-1) }
+    var questionShownAt by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     val scope = rememberCoroutineScope()
     val kotoColors = LocalKotoColors.current
 
@@ -522,6 +585,7 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
             idx = 0
             score = 0
             selectedIdx = -1
+            questionShownAt = SystemClock.elapsedRealtime()
             loading = false
             if (targetMode == "listening" && loaded.isNotEmpty()) {
                 vm.speak(loaded[0].prompt)
@@ -548,7 +612,14 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
             FilterChip(
                 selected = lessonFilter != -1,
                 onClick = { showLessonPicker = true },
-                label = { Text(if (lessonFilter == -1) "Bài: Tất cả ▾" else "Bài $lessonFilter ▾", maxLines = 1, softWrap = false) }
+                label = { Text(if (lessonFilter == -1) "Tất cả bài học" else "Bài $lessonFilter", maxLines = 1, softWrap = false) },
+                trailingIcon = {
+                    Icon(
+                        painterResource(R.drawable.ic_ui_chevron_down),
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             )
             QUIZ_MODES.forEach { (m, l) ->
                 FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(l, maxLines = 1, softWrap = false) })
@@ -663,6 +734,8 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
                                 if (!answered) {
                                     selectedIdx = oIdx
                                     if (isCorrect) score += 1
+                                    val elapsed = (SystemClock.elapsedRealtime() - questionShownAt).coerceIn(0L, 120_000L)
+                                    vm.submitQuizAnswer(q.vocabId, isCorrect, elapsed)
                                 }
                             },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -719,6 +792,7 @@ private fun QuizSubScreen(state: UiState, vm: KotoJpViewModel) {
                                 val nextIdx = idx + 1
                                 idx = nextIdx
                                 selectedIdx = -1
+                                questionShownAt = SystemClock.elapsedRealtime()
                                 if (mode == "listening") {
                                     questions.getOrNull(nextIdx)?.let { vm.speak(it.prompt) }
                                 }

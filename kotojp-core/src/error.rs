@@ -23,7 +23,7 @@ impl From<rusqlite::Error> for KotoJpError {
 impl From<serde_json::Error> for KotoJpError {
     fn from(_err: serde_json::Error) -> Self {
         Self::Json {
-            msg: "Định dạng dữ liệu JSON không hợp lệ.".into(),
+            msg: "Định dạng tệp dữ liệu không hợp lệ.".into(),
         }
     }
 }

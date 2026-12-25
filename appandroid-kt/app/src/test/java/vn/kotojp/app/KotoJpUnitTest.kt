@@ -1,8 +1,11 @@
 package vn.kotojp.app
 
 import androidx.compose.ui.graphics.Color
+import org.json.JSONArray
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import vn.kotojp.app.ui.theme.DarkColors
 import vn.kotojp.app.ui.theme.DarkKotoSemantics
 import vn.kotojp.app.ui.theme.LightColors
@@ -61,5 +64,47 @@ class KotoJpUnitTest {
             val ratio = contrastRatio(pair.first, pair.second)
             assertTrue("$name expected >= 5.5:1, got $ratio", ratio >= 5.5)
         }
+    }
+
+    @Test
+    fun iconsAndDataset_areSynchronizedAndComplete() {
+        val drawableDir = File("src/main/res/drawable")
+        val requiredIcons = listOf(
+            "home", "search", "layers", "book", "bar_chart", "speaker", "speaker_slow",
+            "star", "star_filled", "shuffle", "sync", "sun", "moon", "check", "flame",
+            "chevron_right", "chevron_down", "close", "play", "download", "upload",
+            "sparkles", "target", "undo", "quiz", "app_mark"
+        )
+        requiredIcons.forEach { name ->
+            val f = File(drawableDir, "ic_ui_$name.xml")
+            assertTrue("Missing Android vector icon: ${f.path}", f.isFile && f.length() > 80)
+        }
+
+        val vocabFile = File("../../data/vocab_data.json")
+        assertTrue("Missing shared vocab_data.json at ${vocabFile.absolutePath}", vocabFile.isFile)
+        val arr = JSONArray(vocabFile.readText(Charsets.UTF_8))
+        assertEquals(807, arr.length())
+
+        val lessons = mutableSetOf<Int>()
+        val titlesByLesson = mutableMapOf<Int, String>()
+        val kanjis = mutableSetOf<String>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.getJSONObject(i)
+            val lesson = obj.getInt("lesson")
+            val title = obj.getString("lessonTitle")
+            val kanji = obj.getString("kanji")
+            assertEquals("N3", obj.getString("level"))
+            assertTrue("Duplicate kanji: $kanji", kanjis.add(kanji))
+            assertTrue("Title must not start with 'Bài ': $title", !title.startsWith("Bài "))
+            assertTrue("Empty exampleJp for ${obj.getString("id")}", obj.getString("exampleJp").isNotBlank())
+            assertTrue("Empty exampleVi for ${obj.getString("id")}", obj.getString("exampleVi").isNotBlank())
+            assertTrue("Empty note for ${obj.getString("id")}", obj.getString("note").isNotBlank())
+            lessons.add(lesson)
+            val prev = titlesByLesson.putIfAbsent(lesson, title)
+            if (prev != null) {
+                assertEquals("Conflicting title in lesson $lesson", prev, title)
+            }
+        }
+        assertEquals((1..20).toSet(), lessons)
     }
 }

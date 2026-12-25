@@ -96,6 +96,8 @@ pub struct SrsCardRecord {
     pub is_favorite: bool,
     pub is_mastered: bool,
     pub updated_at: i64,
+    #[serde(default)]
+    pub favorite_updated_at: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, uniffi::Record)]

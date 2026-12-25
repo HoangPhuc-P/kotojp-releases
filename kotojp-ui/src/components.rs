@@ -159,6 +159,31 @@ fn koto_button_inner(
     el
 }
 
+/// Dropdown trigger button with leading book icon, truncating label, and trailing vector chevron.
+pub fn koto_dropdown_button(
+    id: impl Into<ElementId>,
+    icon: Option<&'static str>,
+    label: impl Into<SharedString>,
+    height_px: f32,
+    theme: &KotoTheme,
+) -> Stateful<Div> {
+    let mut el = koto_button_inner(
+        id,
+        icon,
+        label,
+        ButtonVariant::Secondary,
+        height_px,
+        true,
+        theme,
+    );
+    el = el.justify_between().child(svg_icon(
+        crate::assets::icons::CHEVRON_DOWN,
+        14.0,
+        theme.text_secondary,
+    ));
+    el
+}
+
 /// Filter / mode selection chip with strong active distinction.
 pub fn koto_chip(
     id: impl Into<ElementId>,

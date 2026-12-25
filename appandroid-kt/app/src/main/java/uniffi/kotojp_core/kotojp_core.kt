@@ -754,6 +754,16 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -779,6 +789,10 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_kotojp_core_fn_constructor_kotojpcore_open(`dbPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Pointer
+    fun uniffi_kotojp_core_fn_method_kotojpcore_can_undo_review(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_kotojp_core_fn_method_kotojpcore_clear_review_undo(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_kotojp_core_fn_method_kotojpcore_export_backup_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_method_kotojpcore_generate_quiz(`ptr`: Pointer,`lessonFilter`: Int,`mode`: RustBuffer.ByValue,`count`: Int,uniffi_out_err: UniffiRustCallStatus, 
@@ -807,15 +821,21 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_method_kotojpcore_set_setting(`ptr`: Pointer,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_kotojp_core_fn_method_kotojpcore_submit_quiz_answer(`ptr`: Pointer,`vocabId`: RustBuffer.ByValue,`isCorrect`: Byte,`durationMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_method_kotojpcore_submit_review(`ptr`: Pointer,`vocabId`: RustBuffer.ByValue,`rating`: RustBuffer.ByValue,`durationMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_method_kotojpcore_toggle_favorite(`ptr`: Pointer,`vocabId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     fun uniffi_kotojp_core_fn_method_kotojpcore_toggle_mastered(`ptr`: Pointer,`vocabId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    fun uniffi_kotojp_core_fn_method_kotojpcore_undo_last_review(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_method_kotojpcore_vocab_count(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     fun uniffi_kotojp_core_fn_func_parse_furigana(`surface`: RustBuffer.ByValue,`reading`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_func_vocab_dataset_version(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun ffi_kotojp_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -931,6 +951,12 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_kotojp_core_checksum_func_parse_furigana(
     ): Short
+    fun uniffi_kotojp_core_checksum_func_vocab_dataset_version(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_can_undo_review(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_clear_review_undo(
+    ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_export_backup_json(
     ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_generate_quiz(
@@ -959,11 +985,15 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_set_setting(
     ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_submit_quiz_answer(
+    ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_submit_review(
     ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_toggle_favorite(
     ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_toggle_mastered(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_undo_last_review(
     ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_vocab_count(
     ): Short
@@ -987,6 +1017,15 @@ private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_kotojp_core_checksum_func_parse_furigana() != 5666.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_func_vocab_dataset_version() != 24286.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_can_undo_review() != 5380.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_clear_review_undo() != 628.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_export_backup_json() != 44433.toShort()) {
@@ -1031,6 +1070,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_set_setting() != 51480.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_submit_quiz_answer() != 9621.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_submit_review() != 22590.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1038,6 +1080,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_toggle_mastered() != 6947.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_undo_last_review() != 48819.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_vocab_count() != 61087.toShort()) {
@@ -1406,6 +1451,10 @@ private class JavaLangRefCleanable(
 }
 public interface KotoJpCoreInterface {
     
+    fun `canUndoReview`(): kotlin.Boolean
+    
+    fun `clearReviewUndo`()
+    
     fun `exportBackupJson`(): kotlin.String
     
     fun `generateQuiz`(`lessonFilter`: kotlin.Int, `mode`: kotlin.String, `count`: kotlin.Int): List<QuizQuestion>
@@ -1434,11 +1483,15 @@ public interface KotoJpCoreInterface {
     
     fun `setSetting`(`key`: kotlin.String, `value`: kotlin.String)
     
+    fun `submitQuizAnswer`(`vocabId`: kotlin.String, `isCorrect`: kotlin.Boolean, `durationMs`: kotlin.Long): SrsCardRecord
+    
     fun `submitReview`(`vocabId`: kotlin.String, `rating`: ReviewRating, `durationMs`: kotlin.Long): SrsCardRecord
     
     fun `toggleFavorite`(`vocabId`: kotlin.String): kotlin.Boolean
     
     fun `toggleMastered`(`vocabId`: kotlin.String): kotlin.Boolean
+    
+    fun `undoLastReview`(): kotlin.String?
     
     fun `vocabCount`(): kotlin.Int
     
@@ -1525,6 +1578,30 @@ open class KotoJpCore: Disposable, AutoCloseable, KotoJpCoreInterface {
             UniffiLib.INSTANCE.uniffi_kotojp_core_fn_clone_kotojpcore(pointer!!, status)
         }
     }
+
+    override fun `canUndoReview`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_can_undo_review(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(KotoJpException::class)override fun `clearReviewUndo`()
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_clear_review_undo(
+        it, _status)
+}
+    }
+    
+    
 
     
     @Throws(KotoJpException::class)override fun `exportBackupJson`(): kotlin.String {
@@ -1708,6 +1785,19 @@ open class KotoJpCore: Disposable, AutoCloseable, KotoJpCoreInterface {
     
 
     
+    @Throws(KotoJpException::class)override fun `submitQuizAnswer`(`vocabId`: kotlin.String, `isCorrect`: kotlin.Boolean, `durationMs`: kotlin.Long): SrsCardRecord {
+            return FfiConverterTypeSrsCardRecord.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_submit_quiz_answer(
+        it, FfiConverterString.lower(`vocabId`),FfiConverterBoolean.lower(`isCorrect`),FfiConverterLong.lower(`durationMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(KotoJpException::class)override fun `submitReview`(`vocabId`: kotlin.String, `rating`: ReviewRating, `durationMs`: kotlin.Long): SrsCardRecord {
             return FfiConverterTypeSrsCardRecord.lift(
     callWithPointer {
@@ -1740,6 +1830,19 @@ open class KotoJpCore: Disposable, AutoCloseable, KotoJpCoreInterface {
     uniffiRustCallWithError(KotoJpException) { _status ->
     UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_toggle_mastered(
         it, FfiConverterString.lower(`vocabId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(KotoJpException::class)override fun `undoLastReview`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_undo_last_review(
+        it, _status)
 }
     }
     )
@@ -2154,7 +2257,8 @@ data class SrsCardRecord (
     var `lastReview`: kotlin.Long, 
     var `isFavorite`: kotlin.Boolean, 
     var `isMastered`: kotlin.Boolean, 
-    var `updatedAt`: kotlin.Long
+    var `updatedAt`: kotlin.Long, 
+    var `favoriteUpdatedAt`: kotlin.Long
 ) {
     
     companion object
@@ -2179,6 +2283,7 @@ public object FfiConverterTypeSrsCardRecord: FfiConverterRustBuffer<SrsCardRecor
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
         )
     }
 
@@ -2195,7 +2300,8 @@ public object FfiConverterTypeSrsCardRecord: FfiConverterRustBuffer<SrsCardRecor
             FfiConverterLong.allocationSize(value.`lastReview`) +
             FfiConverterBoolean.allocationSize(value.`isFavorite`) +
             FfiConverterBoolean.allocationSize(value.`isMastered`) +
-            FfiConverterLong.allocationSize(value.`updatedAt`)
+            FfiConverterLong.allocationSize(value.`updatedAt`) +
+            FfiConverterLong.allocationSize(value.`favoriteUpdatedAt`)
     )
 
     override fun write(value: SrsCardRecord, buf: ByteBuffer) {
@@ -2212,6 +2318,7 @@ public object FfiConverterTypeSrsCardRecord: FfiConverterRustBuffer<SrsCardRecor
             FfiConverterBoolean.write(value.`isFavorite`, buf)
             FfiConverterBoolean.write(value.`isMastered`, buf)
             FfiConverterLong.write(value.`updatedAt`, buf)
+            FfiConverterLong.write(value.`favoriteUpdatedAt`, buf)
     }
 }
 
@@ -2716,6 +2823,15 @@ public object FfiConverterSequenceTypeVocabEntry: FfiConverterRustBuffer<List<Vo
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_kotojp_core_fn_func_parse_furigana(
         FfiConverterString.lower(`surface`),FfiConverterString.lower(`reading`),_status)
+}
+    )
+    }
+    
+ fun `vocabDatasetVersion`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_func_vocab_dataset_version(
+        _status)
 }
     )
     }

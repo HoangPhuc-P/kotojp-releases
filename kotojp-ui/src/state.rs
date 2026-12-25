@@ -126,6 +126,8 @@ pub struct KotoUiState {
     pub fc_preview: Option<SchedulePreview>,
     pub fc_session_correct: usize,
     pub fc_session_total: usize,
+    pub fc_rating_history: Vec<bool>,
+    pub can_undo_fc: bool,
 
     pub quiz_mode: String, // "meaning" | "reading" | "listening" | "fill_blank"
     pub quiz_lesson_filter: i32,
@@ -134,9 +136,11 @@ pub struct KotoUiState {
     pub quiz_index: usize,
     pub quiz_score: usize,
     pub quiz_chosen_idx: Option<usize>,
+    pub quiz_question_shown_at: Instant,
 
     // Stats, Backup & Update
     pub leeches: Vec<VocabEntry>,
+    pub tts_notice: Option<String>,
     pub backup_status: String,
     pub backup_is_error: bool,
     pub update: UpdateUiState,
@@ -231,6 +235,8 @@ impl KotoUiState {
             fc_preview: None,
             fc_session_correct: 0,
             fc_session_total: 0,
+            fc_rating_history: vec![],
+            can_undo_fc: false,
             quiz_mode: "meaning".into(),
             quiz_lesson_filter: -1,
             quiz_lesson_picker_open: false,
@@ -238,7 +244,9 @@ impl KotoUiState {
             quiz_index: 0,
             quiz_score: 0,
             quiz_chosen_idx: None,
+            quiz_question_shown_at: Instant::now(),
             leeches,
+            tts_notice: None,
             backup_status: String::new(),
             backup_is_error: false,
             update: UpdateUiState {
@@ -392,6 +400,7 @@ impl KotoUiState {
     pub fn start_flashcard_session(&mut self, lesson_filter: i32) {
         self.fc_lesson_filter = lesson_filter;
         self.fc_lesson_picker_open = false;
+        let _ = self.core.clear_review_undo();
         self.fc_queue = self
             .core
             .get_due_cards(lesson_filter, 20, 40)
@@ -401,6 +410,8 @@ impl KotoUiState {
         self.fc_card_shown_at = Instant::now();
         self.fc_session_correct = 0;
         self.fc_session_total = 0;
+        self.fc_rating_history.clear();
+        self.can_undo_fc = false;
         self.refresh_fc_preview();
     }
 
@@ -409,6 +420,7 @@ impl KotoUiState {
     pub fn start_lesson_practice_session(&mut self, lesson: i32) {
         self.fc_lesson_filter = lesson;
         self.fc_lesson_picker_open = false;
+        let _ = self.core.clear_review_undo();
         let due = self.core.get_due_cards(lesson, 20, 40).unwrap_or_default();
         self.fc_queue = if due.is_empty() {
             self.core
@@ -422,6 +434,8 @@ impl KotoUiState {
         self.fc_card_shown_at = Instant::now();
         self.fc_session_correct = 0;
         self.fc_session_total = 0;
+        self.fc_rating_history.clear();
+        self.can_undo_fc = false;
         self.refresh_fc_preview();
         self.practice_mode = PracticeSubMode::Flashcard;
         self.active_tab = AppTab::Practice;
@@ -431,6 +445,7 @@ impl KotoUiState {
         if self.leeches.is_empty() {
             self.start_flashcard_session(-1);
         } else {
+            let _ = self.core.clear_review_undo();
             self.fc_lesson_filter = -1;
             self.fc_lesson_picker_open = false;
             self.fc_queue = self.leeches.clone();
@@ -439,6 +454,8 @@ impl KotoUiState {
             self.fc_card_shown_at = Instant::now();
             self.fc_session_correct = 0;
             self.fc_session_total = 0;
+            self.fc_rating_history.clear();
+            self.can_undo_fc = false;
             self.refresh_fc_preview();
         }
         self.practice_mode = PracticeSubMode::Flashcard;
@@ -485,16 +502,44 @@ impl KotoUiState {
             return;
         };
         let duration_ms = self.fc_card_shown_at.elapsed().as_millis().min(120_000) as i64;
-        let _ = self.core.submit_review(card.id, rating, duration_ms);
-        self.fc_session_total += 1;
-        if rating != ReviewRating::Again {
-            self.fc_session_correct += 1;
+        if self
+            .core
+            .submit_review(card.id, rating, duration_ms)
+            .is_ok()
+        {
+            let passed = rating != ReviewRating::Again;
+            self.fc_rating_history.push(passed);
+            self.fc_session_total += 1;
+            if passed {
+                self.fc_session_correct += 1;
+            }
+            self.fc_index += 1;
+            self.fc_flipped = false;
+            self.fc_card_shown_at = Instant::now();
+            self.can_undo_fc = self.core.can_undo_review();
+            self.refresh_fc_preview();
+            self.refresh_stats();
         }
-        self.fc_index += 1;
-        self.fc_flipped = false;
-        self.fc_card_shown_at = Instant::now();
-        self.refresh_fc_preview();
-        self.refresh_stats();
+    }
+
+    pub fn undo_flashcard(&mut self) {
+        if self.fc_index == 0 || !self.can_undo_fc {
+            return;
+        }
+        if let Ok(Some(_)) = self.core.undo_last_review() {
+            self.fc_index = self.fc_index.saturating_sub(1);
+            self.fc_session_total = self.fc_session_total.saturating_sub(1);
+            if let Some(passed) = self.fc_rating_history.pop()
+                && passed
+            {
+                self.fc_session_correct = self.fc_session_correct.saturating_sub(1);
+            }
+            self.fc_flipped = true;
+            self.fc_card_shown_at = Instant::now();
+            self.can_undo_fc = self.core.can_undo_review();
+            self.refresh_fc_preview();
+            self.refresh_stats();
+        }
     }
 
     pub fn refresh_fc_preview(&mut self) {
@@ -514,6 +559,7 @@ impl KotoUiState {
         self.quiz_index = 0;
         self.quiz_score = 0;
         self.quiz_chosen_idx = None;
+        self.quiz_question_shown_at = Instant::now();
         if mode == "listening"
             && let Some(p) = platform
             && let Some(first) = self.quiz_questions.first()
@@ -526,13 +572,23 @@ impl KotoUiState {
         if self.quiz_chosen_idx.is_some() {
             return;
         }
-        if let Some(q) = self.quiz_questions.get(self.quiz_index)
+        if let Some(q) = self.quiz_questions.get(self.quiz_index).cloned()
             && idx < q.options.len()
         {
             self.quiz_chosen_idx = Some(idx);
-            if idx as i32 == q.correct_index {
+            let is_correct = idx as i32 == q.correct_index;
+            if is_correct {
                 self.quiz_score += 1;
             }
+            let duration_ms = self
+                .quiz_question_shown_at
+                .elapsed()
+                .as_millis()
+                .min(120_000) as i64;
+            let _ = self
+                .core
+                .submit_quiz_answer(q.vocab_id, is_correct, duration_ms);
+            self.refresh_stats();
         }
     }
 
@@ -540,6 +596,7 @@ impl KotoUiState {
         if self.quiz_index < self.quiz_questions.len() {
             self.quiz_index += 1;
             self.quiz_chosen_idx = None;
+            self.quiz_question_shown_at = Instant::now();
             if self.quiz_mode == "listening"
                 && let Some(p) = platform
                 && let Some(q) = self.quiz_questions.get(self.quiz_index)
@@ -588,19 +645,19 @@ impl KotoUiState {
     pub fn export_backup_via(&mut self, platform: &dyn PlatformBridge) {
         match self.core.export_backup_json() {
             Ok(json) => match platform.export_backup_dialog("kotojp_backup.kotojp", &json) {
-                Ok(Some(path)) => {
+                Ok(Some(_)) => {
                     self.backup_is_error = false;
-                    self.backup_status = format!("Đã lưu bản sao lưu tại: {}", path);
+                    self.backup_status = "Đã lưu tệp sao lưu thành công!".into();
                 }
                 Ok(None) => {}
                 Err(e) => {
                     self.backup_is_error = true;
-                    self.backup_status = format!("Lỗi lưu tệp: {}", e);
+                    self.backup_status = format!("Không thể lưu tệp: {}", e);
                 }
             },
             Err(e) => {
                 self.backup_is_error = true;
-                self.backup_status = format!("Lỗi xuất dữ liệu: {}", e);
+                self.backup_status = format!("Không thể xuất dữ liệu: {}", e);
             }
         }
     }
@@ -624,19 +681,20 @@ impl KotoUiState {
                     Ok(msg) => {
                         self.backup_is_error = false;
                         self.backup_status = msg;
+                        self.can_undo_fc = self.core.can_undo_review();
                         self.reload_vocab_search();
                         self.refresh_stats();
                     }
                     Err(e) => {
                         self.backup_is_error = true;
-                        self.backup_status = format!("Lỗi khôi phục: {}", e);
+                        self.backup_status = format!("Không thể khôi phục: {}", e);
                     }
                 }
             }
             Ok(None) => {}
             Err(e) => {
                 self.backup_is_error = true;
-                self.backup_status = format!("Lỗi mở tệp: {}", e);
+                self.backup_status = format!("Không thể mở tệp: {}", e);
             }
         }
     }
@@ -644,6 +702,9 @@ impl KotoUiState {
     pub fn apply_platform_event(&mut self, ev: PlatformEvent) {
         match ev {
             PlatformEvent::OpenSpotlight => self.open_spotlight(),
+            PlatformEvent::TtsNotice(msg) => {
+                self.tts_notice = Some(msg);
+            }
             PlatformEvent::UpdateCheckDone(res) => match res {
                 Ok(info) => {
                     self.update.current_version = info.current_version;

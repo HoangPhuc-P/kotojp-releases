@@ -62,6 +62,7 @@ fn test_fsrs_v5_scheduling_and_edge_cases() {
         is_favorite: false,
         is_mastered: false,
         updated_at: 0,
+        favorite_updated_at: 0,
     };
 
     let now = 1_700_000_000i64;
@@ -106,7 +107,7 @@ fn test_vocab_import_all_807_and_search_ranking() {
     assert_eq!(all.len(), 807);
 
     let lessons = db.get_lesson_summaries(None).unwrap();
-    assert_eq!(lessons.len(), 22);
+    assert_eq!(lessons.len(), 20);
 
     let t0 = Instant::now();
     let res_romaji = db.search_vocab("senkyo", -1, 0, 20).unwrap();
@@ -168,7 +169,7 @@ fn test_toggle_mastered_and_lesson_practice_cards() {
 
 #[test]
 fn test_unlimited_streak_and_zero_log_retention() {
-    let db = Database::open(":memory:").unwrap();
+    let mut db = Database::open(":memory:").unwrap();
     db.import_vocab_json(VOCAB_JSON).unwrap();
 
     // With 0 review logs, retention rate must be 0.0 (not 100.0)
@@ -215,7 +216,7 @@ fn test_quiz_all_modes_unique_options_and_no_blank_leak() {
 
 #[test]
 fn test_backup_merge_preserves_favorite_and_srs() {
-    let db_pc = Database::open(":memory:").unwrap();
+    let mut db_pc = Database::open(":memory:").unwrap();
     let db_mobile = Database::open(":memory:").unwrap();
     db_pc.import_vocab_json(VOCAB_JSON).unwrap();
     db_mobile.import_vocab_json(VOCAB_JSON).unwrap();
@@ -261,7 +262,7 @@ fn test_legacy_progress_migration() {
     let db = Database::open(":memory:").unwrap();
     db.import_vocab_json(VOCAB_JSON).unwrap();
 
-    let legacy = r#"{"favorites":["vocab_18_01"],"mastered":["vocab_01_01","vocab_30_01"]}"#;
+    let legacy = r#"{"favorites":["vocab_18_01"],"mastered":["vocab_18_02","vocab_18_03"]}"#;
     let n = db.import_legacy_progress_json(legacy).unwrap();
     assert!(n >= 3);
     assert!(
@@ -271,10 +272,149 @@ fn test_legacy_progress_migration() {
             .is_favorite
     );
     assert!(
-        db.get_vocab_by_id("vocab_01_01")
+        db.get_vocab_by_id("vocab_18_02")
             .unwrap()
             .unwrap()
             .is_mastered
+    );
+}
+
+#[test]
+fn test_dataset_10_of_10_quality_invariants() {
+    let db = Database::open(":memory:").unwrap();
+    let count = db.import_vocab_json(VOCAB_JSON).unwrap();
+    assert_eq!(count, 807);
+
+    let lessons = db.get_lesson_summaries(None).unwrap();
+    assert_eq!(lessons.len(), 20);
+    for (idx, l) in lessons.iter().enumerate() {
+        assert_eq!(
+            l.lesson,
+            (idx + 1) as i32,
+            "lessons must be sequential 1..=20"
+        );
+        assert!(
+            !l.title.starts_with("Bài "),
+            "lesson title must not repeat 'Bài ' prefix: {}",
+            l.title
+        );
+        assert!(l.total >= 20, "lesson {} too small: {}", l.lesson, l.total);
+    }
+
+    let all = db.search_vocab("", -1, 0, 1000).unwrap();
+    let mut kanjis = HashSet::new();
+    for w in &all {
+        assert_eq!(w.level, "N3", "non-N3 word found: {}", w.id);
+        assert!(
+            kanjis.insert(w.kanji.clone()),
+            "duplicate kanji found: {} ({})",
+            w.kanji,
+            w.id
+        );
+        assert!(
+            !w.example_jp.trim().is_empty(),
+            "empty example_jp: {}",
+            w.id
+        );
+        assert!(
+            !w.example_romaji.trim().is_empty(),
+            "empty example_romaji: {}",
+            w.id
+        );
+        assert!(
+            !w.example_vi.trim().is_empty(),
+            "empty example_vi: {}",
+            w.id
+        );
+        assert!(!w.note.trim().is_empty(), "empty note: {}", w.id);
+        assert!(
+            !w.example_jp.contains(" của "),
+            "Vietnamese text leaked in example_jp: {}",
+            w.id
+        );
+    }
+}
+
+#[test]
+fn test_flashcard_undo_restores_card_and_removes_log() {
+    let mut db = Database::open(":memory:").unwrap();
+    db.import_vocab_json(VOCAB_JSON).unwrap();
+    let now = 1_700_000_000i64;
+
+    assert!(!db.can_undo_review());
+    db.submit_review("vocab_18_01", ReviewRating::Good, 1000, Some(now))
+        .unwrap();
+    assert!(db.can_undo_review());
+    assert_eq!(db.get_dashboard_stats(Some(now)).unwrap().reviewed_today, 1);
+
+    // Toggle favorite after rating — undo must preserve favorite!
+    db.toggle_favorite("vocab_18_01").unwrap();
+
+    let undone = db.undo_last_review().unwrap();
+    assert_eq!(undone.as_deref(), Some("vocab_18_01"));
+    assert!(!db.can_undo_review());
+    assert_eq!(db.get_dashboard_stats(Some(now)).unwrap().reviewed_today, 0);
+
+    let after = db.get_vocab_by_id("vocab_18_01").unwrap().unwrap();
+    assert_eq!(after.reps, 0);
+    assert_eq!(after.due_at, 0);
+    assert!(after.is_favorite, "undo must preserve favorite toggle");
+}
+
+#[test]
+fn test_quiz_answer_updates_daily_progress_and_srs() {
+    let mut db = Database::open(":memory:").unwrap();
+    db.import_vocab_json(VOCAB_JSON).unwrap();
+    let now = 1_700_000_000i64;
+
+    let card = db
+        .submit_quiz_answer("vocab_18_01", true, 1800, Some(now))
+        .unwrap();
+    assert_eq!(card.reps, 1);
+    assert!(
+        !db.can_undo_review(),
+        "quiz must not affect flashcard undo stack"
+    );
+
+    let stats = db.get_dashboard_stats(Some(now)).unwrap();
+    assert_eq!(stats.reviewed_today, 1);
+    assert_eq!(stats.streak_days, 1);
+    assert_eq!(stats.retention_rate, 100.0);
+}
+
+#[test]
+fn test_backup_merge_syncs_unfavorite_with_timestamp() {
+    let mut db_a = Database::open(":memory:").unwrap();
+    let db_b = Database::open(":memory:").unwrap();
+    db_a.import_vocab_json(VOCAB_JSON).unwrap();
+    db_b.import_vocab_json(VOCAB_JSON).unwrap();
+
+    // Device A favorites first
+    db_a.toggle_favorite("vocab_18_01").unwrap();
+    let snap_a = db_a.export_backup_json().unwrap();
+    let mut db_b_mut = db_b;
+    db_b_mut.import_backup_json(&snap_a).unwrap();
+    assert!(
+        db_b_mut
+            .get_vocab_by_id("vocab_18_01")
+            .unwrap()
+            .unwrap()
+            .is_favorite
+    );
+
+    // Wait briefly so favorite_updated_at on B is strictly newer, then unfavorite
+    std::thread::sleep(std::time::Duration::from_millis(15));
+    db_b_mut.toggle_favorite("vocab_18_01").unwrap();
+    let snap_b = db_b_mut.export_backup_json().unwrap();
+
+    db_a.import_backup_json(&snap_b).unwrap();
+    assert!(
+        !db_a
+            .get_vocab_by_id("vocab_18_01")
+            .unwrap()
+            .unwrap()
+            .is_favorite,
+        "newer unfavorite timestamp must propagate across devices"
     );
 }
 

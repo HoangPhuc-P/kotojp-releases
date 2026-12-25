@@ -1,8 +1,8 @@
 use crate::app::KotoAppView;
 use crate::assets::{FONT_JP_FAMILY, FONT_UI_FAMILY, icons};
 use crate::components::{
-    ButtonVariant, koto_badge, koto_button, koto_card, koto_chip, koto_progress_bar,
-    koto_soft_card, svg_icon,
+    ButtonVariant, koto_badge, koto_button, koto_card, koto_chip, koto_dropdown_button,
+    koto_progress_bar, koto_soft_card, svg_icon,
 };
 use crate::state::{AppTab, PracticeSubMode};
 use crate::theme::KotoTheme;
@@ -31,7 +31,7 @@ pub fn render_practice(
     let mut mode_row = div().flex().flex_row().flex_wrap().gap(px(8.0));
     for (pm, ico, label) in [
         (PracticeSubMode::Flashcard, icons::LAYERS, "Thẻ ghi nhớ"),
-        (PracticeSubMode::Quiz, icons::CHECK, "Trắc nghiệm"),
+        (PracticeSubMode::Quiz, icons::QUIZ, "Trắc nghiệm"),
     ] {
         mode_row = mode_row.child(
             koto_chip(
@@ -179,6 +179,29 @@ fn render_flashcard(
                             .flex_wrap()
                             .gap(px(10.0))
                             .pt(px(6.0))
+                            .child(if app.state.can_undo_fc && app.state.fc_index > 0 {
+                                koto_button(
+                                    "fc-done-undo",
+                                    Some(icons::UNDO),
+                                    "Hoàn tác thẻ cuối",
+                                    ButtonVariant::Secondary,
+                                    38.0,
+                                    theme,
+                                )
+                                .tooltip(|window, cx| {
+                                    gpui_component::tooltip::Tooltip::new(
+                                        "Quay lại thẻ vừa chấm (Phím Z)",
+                                    )
+                                    .build(window, cx)
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.state.undo_flashcard();
+                                    cx.notify();
+                                }))
+                                .into_any_element()
+                            } else {
+                                div().into_any_element()
+                            })
                             .child(
                                 koto_button(
                                     "fc-reload",
@@ -234,9 +257,9 @@ fn render_flashcard(
         card.hiragana.clone()
     };
     let lesson_btn_lbl = if app.state.fc_lesson_filter <= 0 {
-        "Tất cả bài ▾".to_string()
+        "Tất cả bài".to_string()
     } else {
-        format!("Bài {} ▾", app.state.fc_lesson_filter)
+        format!("Bài {}", app.state.fc_lesson_filter)
     };
 
     let top_bar = div()
@@ -267,11 +290,10 @@ fn render_flashcard(
                     None,
                 ))
                 .child(
-                    koto_button(
+                    koto_dropdown_button(
                         "fc-lesson-toggle",
                         Some(icons::BOOK),
                         lesson_btn_lbl,
-                        ButtonVariant::Secondary,
                         32.0,
                         theme,
                     )
@@ -286,15 +308,40 @@ fn render_flashcard(
                 .flex()
                 .flex_row()
                 .gap(px(8.0))
-                .child(
+                .child(if app.state.can_undo_fc && app.state.fc_index > 0 {
                     koto_button(
-                        "fc-speak-btn",
-                        Some(icons::SPEAKER),
-                        "Nghe (A)",
+                        "fc-undo-btn",
+                        Some(icons::UNDO),
+                        "Hoàn tác",
                         ButtonVariant::Secondary,
                         32.0,
                         theme,
                     )
+                    .tooltip(|window, cx| {
+                        gpui_component::tooltip::Tooltip::new("Quay lại thẻ trước (Phím Z)")
+                            .build(window, cx)
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.state.undo_flashcard();
+                        cx.notify();
+                    }))
+                    .into_any_element()
+                } else {
+                    div().into_any_element()
+                })
+                .child(
+                    koto_button(
+                        "fc-speak-btn",
+                        Some(icons::SPEAKER),
+                        "Nghe",
+                        ButtonVariant::Secondary,
+                        32.0,
+                        theme,
+                    )
+                    .tooltip(|window, cx| {
+                        gpui_component::tooltip::Tooltip::new("Nghe phát âm (Phím A)")
+                            .build(window, cx)
+                    })
                     .on_click(cx.listener(move |this, _, _, _| {
                         this.platform.speak_japanese(&speech, 1.0);
                     })),
@@ -303,11 +350,15 @@ fn render_flashcard(
                     koto_button(
                         "fc-shuffle-btn",
                         Some(icons::SHUFFLE),
-                        "Trộn (R)",
+                        "Trộn thẻ",
                         ButtonVariant::Secondary,
                         32.0,
                         theme,
                     )
+                    .tooltip(|window, cx| {
+                        gpui_component::tooltip::Tooltip::new("Trộn ngẫu nhiên (Phím R)")
+                            .build(window, cx)
+                    })
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.state.shuffle_flashcards();
                         cx.notify();
@@ -330,6 +381,10 @@ fn render_flashcard(
                         32.0,
                         theme,
                     )
+                    .tooltip(|window, cx| {
+                        gpui_component::tooltip::Tooltip::new("Đánh dấu yêu thích (Phím S)")
+                            .build(window, cx)
+                    })
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.state.toggle_current_fc_favorite();
                         cx.notify();
@@ -368,7 +423,7 @@ fn render_flashcard(
                     .font_family(FONT_UI_FAMILY)
                     .text_size(px(13.5))
                     .text_color(theme.text_muted)
-                    .child("Nhấp vào thẻ hoặc nhấn Space để lật đáp án"),
+                    .child("Chạm hoặc nhấp vào thẻ để xem đáp án"),
             );
     } else {
         let sub_parts: Vec<&str> = [
@@ -487,12 +542,15 @@ fn render_flashcard(
         koto_button(
             "fc-reveal-btn",
             None,
-            "Hiện đáp án (Space)",
+            "Hiện đáp án",
             ButtonVariant::Primary,
             48.0,
             theme,
         )
         .w_full()
+        .tooltip(|window, cx| {
+            gpui_component::tooltip::Tooltip::new("Phím tắt: Space").build(window, cx)
+        })
         .on_click(cx.listener(|this, _, _, cx| {
             this.state.flip_flashcard(this.platform.as_ref());
             cx.notify();
@@ -572,6 +630,10 @@ fn render_flashcard(
                         .gap(px(2.0))
                         .cursor_pointer()
                         .hover(|s| s.opacity(0.9))
+                        .tooltip(move |window, cx| {
+                            gpui_component::tooltip::Tooltip::new(format!("Phím tắt: {}", key_lbl))
+                                .build(window, cx)
+                        })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.state.submit_flashcard_rating(rating);
                             cx.notify();
@@ -590,7 +652,7 @@ fn render_flashcard(
                                 .text_size(px(12.0))
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(fg)
-                                .child(format!("{} · [{}]", interval, key_lbl)),
+                                .child(interval),
                         ),
                 );
             }
@@ -654,16 +716,15 @@ fn render_quiz(
 
     let mut modes = div().flex().flex_row().flex_wrap().gap(px(8.0));
     let lesson_btn_lbl = if app.state.quiz_lesson_filter <= 0 {
-        "Tất cả bài ▾".to_string()
+        "Tất cả bài".to_string()
     } else {
-        format!("Bài {} ▾", app.state.quiz_lesson_filter)
+        format!("Bài {}", app.state.quiz_lesson_filter)
     };
     modes = modes.child(
-        koto_button(
+        koto_dropdown_button(
             "quiz-lesson-toggle",
             Some(icons::BOOK),
             lesson_btn_lbl,
-            ButtonVariant::Secondary,
             33.0,
             theme,
         )
@@ -887,12 +948,16 @@ fn render_quiz(
                             if is_last {
                                 "Xem kết quả"
                             } else {
-                                "Câu tiếp theo (Enter)"
+                                "Câu tiếp theo"
                             },
                             ButtonVariant::Primary,
                             34.0,
                             theme,
                         )
+                        .tooltip(|window, cx| {
+                            gpui_component::tooltip::Tooltip::new("Phím tắt: Enter")
+                                .build(window, cx)
+                        })
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.state.next_quiz_question(Some(this.platform.as_ref()));
                             cx.notify();

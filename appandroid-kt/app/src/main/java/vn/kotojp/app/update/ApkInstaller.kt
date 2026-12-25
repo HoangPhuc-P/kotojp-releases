@@ -51,21 +51,21 @@ object ApkInstaller {
         expectedVersionCode: Int
     ): Result<Unit> {
         if (!apkFile.exists() || apkFile.length() < 4) {
-            return Result.failure(IllegalStateException("File APK tải về bị rỗng hoặc không tồn tại."))
+            return Result.failure(IllegalStateException("Tệp cập nhật tải về bị lỗi hoặc không tồn tại."))
         }
         val magic = ByteArray(2)
         apkFile.inputStream().use { it.read(magic) }
         if (magic[0] != 0x50.toByte() || magic[1] != 0x4B.toByte()) {
-            return Result.failure(IllegalStateException("File tải về không đúng định dạng APK."))
+            return Result.failure(IllegalStateException("Tệp tải về không hợp lệ. Vui lòng thử lại."))
         }
 
         val pm = context.packageManager
         val archiveInfo = getArchiveInfoWithSignatures(pm, apkFile.absolutePath)
-            ?: return Result.failure(IllegalStateException("Không đọc được thông tin gói từ file APK tải về."))
+            ?: return Result.failure(IllegalStateException("Không thể đọc thông tin bản cập nhật tải về."))
 
         if (archiveInfo.packageName != context.packageName) {
             return Result.failure(
-                IllegalStateException("Mã gói ứng dụng không khớp (${archiveInfo.packageName}).")
+                IllegalStateException("Bản cập nhật không thuộc ứng dụng KotoJP.")
             )
         }
 
@@ -88,12 +88,12 @@ object ApkInstaller {
 
         if (expectedVersionCode > 0 && archiveVersionCode != expectedVersionCode.toLong()) {
             return Result.failure(
-                IllegalStateException("Build code của APK ($archiveVersionCode) không khớp với manifest ($expectedVersionCode).")
+                IllegalStateException("Thông tin bản cập nhật không đồng nhất. Vui lòng thử lại sau.")
             )
         }
         if (archiveVersionCode <= installedVersionCode) {
             return Result.failure(
-                IllegalStateException("Phiên bản APK tải về ($archiveVersionCode) không mới hơn bản đang cài ($installedVersionCode).")
+                IllegalStateException("Bạn đang sử dụng phiên bản mới nhất rồi.")
             )
         }
 
@@ -102,7 +102,7 @@ object ApkInstaller {
         if (archiveSigs.isEmpty() || installedSigs.isEmpty() || archiveSigs.intersect(installedSigs).isEmpty()) {
             return Result.failure(
                 IllegalStateException(
-                    "Chữ ký file APK không khớp với ứng dụng đang cài (có thể bạn đang dùng bản Debug). Hãy sao lưu tiến độ trước khi cài bản chính thức."
+                    "Bản cập nhật không tương thích với bản đang cài trên máy. Hãy sao lưu tiến độ trước khi cài lại bản chính thức."
                 )
             )
         }
@@ -110,13 +110,13 @@ object ApkInstaller {
         val minSdk = archiveInfo.applicationInfo?.minSdkVersion ?: 26
         if (minSdk > Build.VERSION.SDK_INT) {
             return Result.failure(
-                IllegalStateException("Bản cập nhật yêu cầu Android API $minSdk trở lên.")
+                IllegalStateException("Bản cập nhật yêu cầu phiên bản Android mới hơn.")
             )
         }
 
         if (!hasCompatibleNativeAbi(apkFile)) {
             return Result.failure(
-                IllegalStateException("File APK không chứa thư viện phù hợp với CPU của thiết bị.")
+                IllegalStateException("Bản cập nhật chưa tương thích với thiết bị này.")
             )
         }
 

@@ -1,31 +1,63 @@
 <div align="center">
 
+<img src="shared-design/app-icon.svg" width="88" height="88" alt="KotoJP Logo" />
+
 # KotoJP
 
-**Offline-First JLPT N3 Vocabulary Studio — Shared Rust Core (FSRS v5) · GPUI 0.3 Desktop · Jetpack Compose Android**
+**Offline-First JLPT N3 Vocabulary Studio — Shared Rust Core · GPUI 0.3 Desktop · Jetpack Compose Android**
 
 [![CI](https://github.com/HoangPhuc-P/kotojp-releases/actions/workflows/ci.yml/badge.svg)](https://github.com/HoangPhuc-P/kotojp-releases/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/HoangPhuc-P/kotojp-releases?color=4F46E5)](https://github.com/HoangPhuc-P/kotojp-releases/releases/latest)
+[![Release](https://img.shields.io/github/v/release/HoangPhuc-P/kotojp-releases?label=release&color=4F46E5)](https://github.com/HoangPhuc-P/kotojp-releases/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/HoangPhuc-P/kotojp-releases/total?color=059669)](https://github.com/HoangPhuc-P/kotojp-releases/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-4F46E5.svg)](LICENSE)
 [![Rust Core](https://img.shields.io/badge/Core-Rust%20%2B%20SQLite%20FTS5-orange.svg)](kotojp-core/Cargo.toml)
 [![Desktop](https://img.shields.io/badge/Desktop-GPUI%200.3%20%2B%20Direct3D%2011-4338CA.svg)](apppc-rs/Cargo.toml)
 [![Android](https://img.shields.io/badge/Android-Jetpack%20Compose-3DDC84.svg)](appandroid-kt/app/build.gradle.kts)
 
-*Zero cloud telemetry · Zero ads · Zen-Clean 5-tab UX · WCAG AA+/AAA Light & Dark · Ed25519 Signed Auto-Updates*
+<br />
+
+[![Download for Windows](https://img.shields.io/badge/Download_Windows_x64-ZIP_Portable-4F46E5?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/HoangPhuc-P/kotojp-releases/releases/latest/download/KotoJP-windows-x64.zip)
+&nbsp;&nbsp;
+[![Download for Android](https://img.shields.io/badge/Download_Android-APK_Signed-059669?style=for-the-badge&logo=android&logoColor=white)](https://github.com/HoangPhuc-P/kotojp-releases/releases/latest/download/KotoJP-android.apk)
+
+*100% offline · Zero ads · Zero telemetry · Zen-Clean 5-tab UX · WCAG 2.1 AA+/AAA Light & Dark*
 
 </div>
 
 ---
 
-## Highlights (v3.0.0 Final)
+## Download Latest Release
 
-**KotoJP** is a minimal, distraction-free, 100% offline Japanese vocabulary app built around one shared Rust engine (`kotojp-core`) and unified **Zen-Clean** interfaces on Windows PC and Android:
+Always points to the newest published release — no account or manual navigation required:
 
-- **807 Curated JLPT N3 Words Across 22 Lessons:** Single canonical dataset (`data/vocab_data.json`) shared by both PC and Android with instant relevance-ranked search across Kanji, Hiragana/Katakana, Romaji (incl. macron folding), Han-Viet, accent-stripped Vietnamese (NFC & NFD), and examples.
-- **Smart Spaced Repetition (FSRS v5):** Full 19-weight FSRS v5 scheduling (`New`, `Learning`, `Review`, `Relearning`), pre-flip answer hiding, real response-time tracking, 4-level Vietnamese grading (`Quên rồi` / `Hơi khó` / `Nhớ tốt` / `Quá dễ`), interval previews, accurate unlimited streak, 30-day activity heatmap, and leech practice (`lapses ≥ 3`).
-- **4-Mode Quiz & Audio:** `Chọn nghĩa`, `Chọn cách đọc`, `Nghe hiểu` (auto-play TTS), and `Điền vào câu` (smart stem blanking, zero answer leaks), filterable per lesson with zero duplicate distractors.
-- **Portable `.kotojp` Backup & Restore:** Export and merge progress safely across PC and Android (`is_favorite` merges independently from FSRS review state inside a SQLite transaction).
-- **1-Click Signed Auto-Update (PC & Android):** Opt-in updater verifies **Ed25519** signed `manifest.json`, validates exact **SHA-256** checksums, enforces strict **anti-downgrade**, runs preflight checks (`--self-test` + `.bak` rollback on Windows; signing-certificate pinning on Android), and updates cleanly.
+| Platform | Direct Download | Requirements | Quick Install |
+| :--- | :--- | :--- | :--- |
+| **Windows PC (64-bit)** | [**`KotoJP-windows-x64.zip`**](https://github.com/HoangPhuc-P/kotojp-releases/releases/latest/download/KotoJP-windows-x64.zip) | Windows 10 / 11 (x64) | Extract the `KotoJP` folder and run **`KotoJP.exe`** (Portable — keeps data in `kotojp_data/`). |
+| **Android** | [**`KotoJP-android.apk`**](https://github.com/HoangPhuc-P/kotojp-releases/releases/latest/download/KotoJP-android.apk) | Android 8.0+ (`arm64-v8a` / `x86_64`) | Download on your phone, allow installation from browser/files if prompted, and install. |
+
+> **More:** [Latest Release Notes](https://github.com/HoangPhuc-P/kotojp-releases/releases/latest) · [All Releases](https://github.com/HoangPhuc-P/kotojp-releases/releases) · [Changelog](CHANGELOG.md) · [Hướng dẫn sử dụng (Tiếng Việt)](docs/USER_GUIDE_VI.md)
+
+<details>
+<summary><b>Verify Downloads & Auto-Update Security</b></summary>
+
+Every tagged release is built in GitHub Actions and publishes Ed25519-signed `manifest.json` and `manifest.json.sig` alongside the binaries (and on the `updater-metadata` branch). Both PC and Android in-app updaters automatically verify the Ed25519 signature, exact SHA-256 digest, version anti-downgrade rules, and preflight checks (`--self-test` + `.bak` rollback on Windows; signing-certificate pinning on Android) before applying updates.
+
+</details>
+
+---
+
+## Highlights (v3.1.0)
+
+**KotoJP** is a minimal, distraction-free Japanese vocabulary app built around one shared Rust engine (`kotojp-core`) and unified **Zen-Clean** native interfaces on Windows PC and Android:
+
+- **807 Pure JLPT N3 Words Across 20 Sequential Lessons (`Bài 1 → Bài 20`):** Single canonical dataset (`data/vocab_data.json`) shared by both PC and Android with 100% Japanese/Romaji/Vietnamese examples and memory tips, zero duplicate entries, and instant relevance-ranked search across Kanji, Hiragana/Katakana, Romaji (with macron folding), Han-Viet, accent-stripped Vietnamese (NFC & NFD), and example sentences.
+- **Smart Spaced Repetition + Undo:** Full 19-weight FSRS v5 scheduling under the hood (`New`, `Learning`, `Review`, `Relearning`), pre-flip answer hiding, **Hoàn tác (Undo)** for accidental ratings, accurate unlimited calendar streak (O(N) pure-Rust calculation), 30-day activity heatmap, and leech practice (`lapses ≥ 3`).
+- **4-Mode Quiz Linked to Progress:** `Chọn nghĩa`, `Chọn cách đọc`, `Nghe hiểu` (auto-play audio), and `Điền vào câu` (smart stem blanking, zero answer leaks). Every quiz answer directly updates your daily goal, streak, heatmap, and review schedule.
+- **Instant Offline Audio:** Windows uses a warm persistent Japanese SAPI worker (base64 UTF-8 over stdin, zero shell injection risk, `<20ms` repeat latency) and displays a friendly dismissible notice when no Japanese voice pack is installed instead of misreading with an English voice. Android uses native `TextToSpeech` (`Locale.JAPANESE`).
+- **Unified Brand & Icon System:** All **26** UI vector icons plus Windows `icon.ico` and Android launcher mipmaps are generated from a single script (`shared-design/generate_icons.py`). Transparent `app-mark.svg` and native Win32 `WM_SETICON` keep the Torii + Sakura Coral emblem crisp across Windows titlebar/taskbar, Android top bar, Glance Widget, and notifications.
+- **Consumer-Friendly Vietnamese UI:** Plain learner-oriented copy on every screen (no internal technical jargon), PC keyboard shortcuts tucked into hover tooltips, and a single unified Romaji visibility toggle in **Thống kê → Cài đặt học tập**.
+- **Portable Cross-Device Backup & Restore:** Export and safely merge study progress between PC and Android inside a SQLite transaction, including per-card `favorite_updated_at` timestamps so both favorites and unfavorites stay in sync.
+- **1-Click Signed Auto-Update:** Built-in updater downloads, verifies, and installs new releases on both Windows and Android while preserving all study data.
 
 ---
 
@@ -34,10 +66,10 @@
 | Tab | Focus |
 | :--- | :--- |
 | **1. Hôm nay** | Single Hero card with daily goal progress & 1 primary CTA, 3 clean KPI cards (`Chuỗi học`, `Đã thuộc`, `Độ ghi nhớ`), optional Leech nudge, and 3 smart suggested lessons |
-| **2. Tra cứu** | Full 807-word searchable list with lesson/status filters, result count & reset, Romaji toggle, aligned Furigana, 1.0x / 0.7x TTS, Favorites, Mastered, and in-app `Ctrl+K` Spotlight (PC) |
-| **3. Luyện tập** | **Thẻ ghi nhớ** (hide ratings until flip, Shuffle, lesson filter, real timing, session summary) & **Trắc nghiệm** (4 modes including Listening auto-play, keyboard `1–4` / `Enter` on PC) |
-| **4. Khóa học** | 22 lesson cards with progress bars, `%` mastered, direct word browsing, and honest `Ôn thẻ (X)` / `Ôn lại bài` actions |
-| **5. Thống kê** | Sole 30-day activity heatmap, clickable Leech words, Study Settings (`Mục tiêu ngày`, `Romaji`, Android `Nhắc ôn hàng ngày`), `.kotojp` Backup & Restore, and 1-click Ed25519 Updater |
+| **2. Tra cứu** | Full 807-word searchable list with lesson/status filters, result count & reset, aligned Furigana, `Nghe` / `Nghe chậm` audio, Favorites, Mastered, and in-app Spotlight (`Ctrl+K` on PC) |
+| **3. Luyện tập** | **Thẻ ghi nhớ** (hide ratings until flip, **Hoàn tác**, Shuffle, lesson filter, session summary) & **Trắc nghiệm** (4 modes linked to daily goal & streak, hover shortcut tooltips on PC) |
+| **4. Khóa học** | 20 sequential pure-N3 lesson cards (`Bài 1 → Bài 20`) with progress bars, `%` mastered, direct word browsing, and `Ôn thẻ (X)` / `Ôn lại bài` actions |
+| **5. Thống kê** | Sole 30-day activity heatmap, clickable Leech words, Study Settings (`Mục tiêu ngày`, `Romaji`, Android `Nhắc ôn hàng ngày`), Backup & Restore, and 1-click Auto-Update |
 
 ---
 
@@ -46,7 +78,7 @@
 ```text
 +-------------------------------------------------------------------+
 |               shared-design/ & data/vocab_data.json               |
-|  WCAG AA+/AAA tokens.json · SVG icons · 807-word single source    |
+|    WCAG AA+/AAA tokens.json · 26 icons · 807-word single source   |
 +---------------------------------+---------------------------------+
                                   |
          +------------------------+------------------------+
@@ -55,7 +87,7 @@
 |   apppc-rs/ (PC)       |                       | appandroid-kt/ (Phone) |
 |   GPUI 0.3 + Direct3D11|                       | Kotlin + Compose M3    |
 |   kotojp-ui (Rust)     |                       | Glance Widget + Worker |
-|   Windows SAPI TTS     |                       | Android TTS + SAF      |
+|   Warm SAPI TTS Worker |                       | Android TTS + SAF      |
 +-----------+------------+                       +-----------+------------+
             | Direct Rust crate                              | UniFFI + JNA (.so)
             +------------------------+-----------------------+
@@ -63,12 +95,12 @@
                         +-------------------------+
                         |     kotojp-core/        |
                         |  SQLite FTS5 · FSRS v5  |
-                        |  Furigana · Quiz        |
-                        |  .kotojp Backup Merge   |
+                        |  Undo · Quiz · Furigana |
+                        |  Safe Backup Merge      |
                         +-------------------------+
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module details.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for detailed module documentation.
 
 ---
 
@@ -76,25 +108,25 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module details.
 
 | Path | Description |
 | :--- | :--- |
-| `data/vocab_data.json` | Canonical 807-word, 22-lesson N3 vocabulary dataset (shared by PC & Android) |
+| `data/vocab_data.json` | Canonical 807-word, 20-lesson pure JLPT N3 dataset (shared by PC & Android, 100% examples & notes) |
 | `kotojp-core/` | Shared Rust library (`db`, `fsrs`, `japanese`, `models`, `error`, `uniffi-bindgen`) |
 | `kotojp-ui/` | Pure Rust **GPUI 0.3** (`gpui-component`) Zen-Clean desktop UI & headless `#[gpui::test]` E2E flows |
-| `apppc-rs/` | Native Windows Desktop host (`KotoJP.exe`, Direct3D 11, safe env-var SAPI TTS, Ed25519 updater) |
+| `apppc-rs/` | Native Windows Desktop host (`KotoJP.exe`, Direct3D 11, Win32 `WM_SETICON`, warm SAPI TTS, signed updater) |
 | `appandroid-kt/` | Native Android app (`vn.kotojp.app`, Jetpack Compose M3, Glance Widget, WorkManager, UniFFI `.so`) |
-| `shared-design/` | Design tokens (`tokens.json`), `app-icon.svg`, SVG icons, and `generate_icons.py` |
+| `shared-design/` | Design tokens (`tokens.json`), `app-icon.svg`, 26 SVG icons, and `generate_icons.py` |
 | `scripts/` | Version sync, Windows ZIP packager, Ed25519 manifest signer, and keystore/signing helpers |
 | `docs/` | Technical architecture, signing guide, and Vietnamese user guide |
 | `release.config.json` | Single source of truth for GitHub repo, version, Android `versionCode`, and Ed25519 public key |
 
 ---
 
-## Getting Started
+## Building from Source
 
 ### Prerequisites
 
 - **Rust toolchain** (`rustup`, `cargo`, `rustc`)
 - **JDK 21** + **Android SDK** (`compileSdk 35`) + `cargo-ndk` (for Android builds)
-- **Python 3.10+** + `Pillow` / `cryptography` (optional, for icon/release scripts)
+- **Python 3.10+** (pure-stdlib fallback built into `generate_icons.py`; `cryptography` optional for signing tests)
 
 ### 1. Rust Checks & Tests
 
@@ -121,15 +153,15 @@ cd appandroid-kt
 .\gradlew.bat testDebugUnitTest lintDebug assembleDebug
 ```
 
-See [docs/SIGNING.md](docs/SIGNING.md) for signed release builds.
+See [docs/SIGNING.md](docs/SIGNING.md) for signed release builds and CI/CD secret setup.
 
 ---
 
 ## Documentation
 
+- [Hướng Dẫn Sử Dụng (Tiếng Việt)](docs/USER_GUIDE_VI.md)
 - [Architecture Overview](docs/ARCHITECTURE.md)
 - [App Signing & Release Guide](docs/SIGNING.md)
-- [Hướng Dẫn Sử Dụng (Tiếng Việt)](docs/USER_GUIDE_VI.md)
 - [Contributing Guidelines](CONTRIBUTING.md)
 - [Security Policy](SECURITY.md)
 - [Changelog](CHANGELOG.md)

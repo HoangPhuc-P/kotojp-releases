@@ -123,7 +123,7 @@ pub fn validate_https_github_url(url_str: &str, repo: &str) -> Result<reqwest::U
     let parsed = reqwest::Url::parse(url_str.trim())
         .map_err(|_| "URL tải bản cập nhật không hợp lệ.".to_string())?;
     if parsed.scheme() != "https" {
-        return Err("Chỉ cho phép kết nối HTTPS an toàn tới GitHub.".to_string());
+        return Err("Chỉ cho phép kết nối an toàn khi cập nhật.".to_string());
     }
     let host = parsed
         .host_str()
@@ -188,26 +188,24 @@ pub fn verify_ed25519_signature(
 ) -> Result<(), String> {
     let pub_bytes = BASE64
         .decode(pubkey_b64.trim())
-        .map_err(|_| "Khóa công khai Ed25519 không hợp lệ.".to_string())?;
+        .map_err(|_| "Thông tin xác thực bản cập nhật không hợp lệ.".to_string())?;
     let pub_arr: [u8; 32] = pub_bytes
         .try_into()
-        .map_err(|_| "Độ dài khóa công khai Ed25519 phải là 32 bytes.".to_string())?;
+        .map_err(|_| "Thông tin xác thực bản cập nhật không hợp lệ.".to_string())?;
     let verifying_key = VerifyingKey::from_bytes(&pub_arr)
-        .map_err(|_| "Không thể khởi tạo khóa công khai Ed25519.".to_string())?;
+        .map_err(|_| "Không thể kiểm tra an toàn bản cập nhật.".to_string())?;
 
     let sig_bytes = BASE64
         .decode(sig_b64.trim())
-        .map_err(|_| "Chữ ký manifest không đúng định dạng Base64.".to_string())?;
+        .map_err(|_| "Thông tin xác thực bản cập nhật không hợp lệ.".to_string())?;
     let sig_arr: [u8; 64] = sig_bytes
         .try_into()
-        .map_err(|_| "Độ dài chữ ký Ed25519 phải là 64 bytes.".to_string())?;
+        .map_err(|_| "Thông tin xác thực bản cập nhật không hợp lệ.".to_string())?;
     let signature = Signature::from_bytes(&sig_arr);
 
     verifying_key
         .verify_strict(message, &signature)
-        .map_err(|_| {
-            "Xác thực chữ ký số Ed25519 thất bại! Bản cập nhật có thể đã bị chỉnh sửa.".to_string()
-        })
+        .map_err(|_| "Bản cập nhật không an toàn hoặc đã bị thay đổi. Đã hủy cài đặt.".to_string())
 }
 
 pub fn is_newer_version(remote: &str, current: &str) -> Result<bool, String> {
@@ -241,22 +239,22 @@ pub fn sha256_file_hex(path: &Path) -> Result<(u64, String), String> {
 }
 
 pub fn verify_pe_header(path: &Path) -> Result<(), String> {
-    let mut file =
-        std::fs::File::open(path).map_err(|e| format!("Không mở được file .exe tải về: {}", e))?;
+    let mut file = std::fs::File::open(path)
+        .map_err(|_| "Không thể mở tệp cập nhật vừa tải về.".to_string())?;
     let mut dos = [0u8; 64];
     file.read_exact(&mut dos)
-        .map_err(|_| "File tải về quá nhỏ, không phải ứng dụng Windows hợp lệ.".to_string())?;
+        .map_err(|_| "Tệp cập nhật tải về bị lỗi hoặc không đầy đủ.".to_string())?;
     if &dos[0..2] != b"MZ" {
-        return Err("File tải về không đúng định dạng Windows Executable (MZ).".into());
+        return Err("Tệp tải về không phải ứng dụng Windows hợp lệ.".into());
     }
     let pe_offset = u32::from_le_bytes([dos[0x3c], dos[0x3d], dos[0x3e], dos[0x3f]]) as u64;
     file.seek(SeekFrom::Start(pe_offset))
-        .map_err(|_| "Header PE trong file tải về bị lỗi.".to_string())?;
+        .map_err(|_| "Tệp cập nhật tải về bị lỗi.".to_string())?;
     let mut pe_sig = [0u8; 4];
     file.read_exact(&mut pe_sig)
-        .map_err(|_| "Header PE trong file tải về bị cắt cụt.".to_string())?;
+        .map_err(|_| "Tệp cập nhật tải về bị lỗi.".to_string())?;
     if &pe_sig != b"PE\0\0" {
-        return Err("File tải về không phải binary PE hợp lệ.".into());
+        return Err("Tệp tải về không phải ứng dụng Windows hợp lệ.".into());
     }
     Ok(())
 }
@@ -321,7 +319,7 @@ fn build_http_client(repo: &str) -> Result<reqwest::Client, String> {
     let repo_owned = repo.to_string();
     let redirect_policy = Policy::custom(move |attempt| {
         if attempt.previous().len() >= 5 {
-            return attempt.error("Quá nhiều chuyển hướng HTTP khi tải từ GitHub.");
+            return attempt.error("Không thể kết nối tới máy chủ cập nhật. Vui lòng thử lại.");
         }
         match validate_https_github_url(attempt.url().as_str(), &repo_owned) {
             Ok(_) => attempt.follow(),
@@ -347,31 +345,26 @@ async fn download_small_asset(
     max_bytes: usize,
 ) -> Result<Vec<u8>, String> {
     let parsed = validate_https_github_url(url, repo)?;
-    let resp = client
-        .get(parsed)
-        .send()
-        .await
-        .map_err(|e| format!("Không thể tải dữ liệu xác thực từ GitHub: {}", e))?;
+    let resp = client.get(parsed).send().await.map_err(|_| {
+        "Không thể tải thông tin bản cập nhật. Hãy kiểm tra kết nối mạng.".to_string()
+    })?;
 
     if !resp.status().is_success() {
-        return Err(format!(
-            "Không tải được tệp xác thực từ GitHub (HTTP {}).",
-            resp.status().as_u16()
-        ));
+        return Err("Không thể tải thông tin bản cập nhật lúc này. Vui lòng thử lại sau.".into());
     }
 
     if let Some(len) = resp.content_length()
         && len > max_bytes as u64
     {
-        return Err("Tệp manifest vượt quá kích thước cho phép.".into());
+        return Err("Thông tin bản cập nhật không hợp lệ.".into());
     }
 
     let bytes = resp
         .bytes()
         .await
-        .map_err(|e| format!("Lỗi đọc dữ liệu manifest từ GitHub: {}", e))?;
+        .map_err(|_| "Không thể đọc thông tin bản cập nhật. Vui lòng thử lại.".to_string())?;
     if bytes.len() > max_bytes {
-        return Err("Tệp manifest vượt quá kích thước cho phép.".into());
+        return Err("Thông tin bản cập nhật không hợp lệ.".into());
     }
     Ok(bytes.to_vec())
 }
@@ -402,9 +395,9 @@ pub async fn check_for_update(state: &UpdaterState) -> Result<UpdateCheckResult,
 
     let resp = req.send().await.map_err(|e| {
         if e.is_timeout() {
-            "Kết nối GitHub bị quá thời gian. Vui lòng thử lại.".to_string()
+            "Kết nối bị quá thời gian. Vui lòng thử lại.".to_string()
         } else {
-            "Không thể kết nối GitHub. Hãy kiểm tra kết nối mạng.".to_string()
+            "Không thể kiểm tra cập nhật. Hãy kiểm tra kết nối mạng.".to_string()
         }
     })?;
 
@@ -416,23 +409,21 @@ pub async fn check_for_update(state: &UpdaterState) -> Result<UpdateCheckResult,
         .map(|s| s.to_string());
 
     let release_json_str = if status == 304 {
-        prev_body.ok_or_else(|| "Không có dữ liệu cache cho phản hồi 304.".to_string())?
+        prev_body.ok_or_else(|| "Chưa có dữ liệu cập nhật. Vui lòng thử lại.".to_string())?
     } else if status == 404 {
-        return Err("Chưa có bản phát hành chính thức nào trên GitHub.".into());
+        return Err("Chưa có bản cập nhật mới nào.".into());
     } else if status == 403 || status == 429 {
-        return Err(
-            "GitHub đang giới hạn tốc độ truy vấn API, vui lòng thử lại sau ít phút.".into(),
-        );
+        return Err("Máy chủ đang bận, vui lòng thử lại sau ít phút.".into());
     } else if !(200..300).contains(&status) {
-        return Err(format!("GitHub trả về mã lỗi HTTP {}.", status));
+        return Err("Không thể kiểm tra cập nhật lúc này. Vui lòng thử lại sau.".into());
     } else {
         resp.text()
             .await
-            .map_err(|e| format!("Lỗi đọc phản hồi từ GitHub: {}", e))?
+            .map_err(|_| "Không thể đọc thông tin cập nhật. Vui lòng thử lại.".to_string())?
     };
 
     let release: GithubReleasePayload = serde_json::from_str(&release_json_str)
-        .map_err(|_| "Dữ liệu phát hành từ GitHub không hợp lệ.".to_string())?;
+        .map_err(|_| "Thông tin bản cập nhật không hợp lệ.".to_string())?;
 
     if let Ok(mut guard) = state.inner.lock() {
         if let Some(et) = new_etag {
@@ -444,24 +435,24 @@ pub async fn check_for_update(state: &UpdaterState) -> Result<UpdateCheckResult,
     let (manifest_bytes, sig_bytes) =
         fetch_signed_manifest_and_sig(&client, &release, GITHUB_REPO).await?;
     let sig_str = String::from_utf8(sig_bytes)
-        .map_err(|_| "Chữ ký manifest.json.sig không đúng mã hóa UTF-8.".to_string())?;
+        .map_err(|_| "Thông tin xác thực bản cập nhật không hợp lệ.".to_string())?;
 
     verify_ed25519_signature(&manifest_bytes, &sig_str, UPDATE_PUBLIC_KEY_B64)?;
 
     let manifest: ReleaseManifest = serde_json::from_slice(&manifest_bytes)
-        .map_err(|_| "Nội dung manifest.json không hợp lệ.".to_string())?;
+        .map_err(|_| "Thông tin bản cập nhật không hợp lệ.".to_string())?;
 
     if manifest.schema_version != 1 {
-        return Err("Phiên bản định dạng manifest không được hỗ trợ.".into());
+        return Err("Định dạng bản cập nhật không được hỗ trợ.".into());
     }
     if !manifest.app.eq_ignore_ascii_case("KotoJP") {
-        return Err("Manifest không thuộc ứng dụng KotoJP.".into());
+        return Err("Bản cập nhật không thuộc ứng dụng KotoJP.".into());
     }
     if !manifest.repo.eq_ignore_ascii_case(GITHUB_REPO) {
-        return Err("Manifest không khớp với repository phát hành chính thức.".into());
+        return Err("Nguồn bản cập nhật không hợp lệ.".into());
     }
     if manifest.tag != release.tag_name {
-        return Err("Tag phiên bản trong manifest không khớp với GitHub Release.".into());
+        return Err("Thông tin phiên bản mới không đồng nhất. Vui lòng thử lại sau.".into());
     }
 
     let win = manifest
@@ -470,16 +461,16 @@ pub async fn check_for_update(state: &UpdaterState) -> Result<UpdateCheckResult,
 
     let _ = validate_https_github_url(&win.download_url, GITHUB_REPO)?;
     if win.sha256.len() != 64 || !win.sha256.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err("Mã SHA-256 trong manifest không hợp lệ.".into());
+        return Err("Thông tin kiểm tra an toàn bản cập nhật không hợp lệ.".into());
     }
 
     let release_asset = release
         .assets
         .iter()
         .find(|a| a.name == win.filename)
-        .ok_or_else(|| format!("Không tìm thấy tệp {} trên GitHub Release.", win.filename))?;
+        .ok_or_else(|| "Chưa tìm thấy tệp cập nhật cho Windows.".to_string())?;
     if release_asset.size != win.size {
-        return Err("Kích thước tệp trên GitHub không khớp với manifest đã ký.".into());
+        return Err("Thông tin tệp cập nhật không đồng nhất. Vui lòng thử lại sau.".into());
     }
 
     let newer = is_newer_version(&manifest.version, CURRENT_VERSION)?;
@@ -675,22 +666,12 @@ async fn fetch_signed_manifest_and_sig(
         .assets
         .iter()
         .find(|a| a.name == "manifest.json")
-        .ok_or_else(|| {
-            format!(
-                "Không tìm thấy metadata xác thực (manifest.json) cho bản {}.",
-                release.tag_name
-            )
-        })?;
+        .ok_or_else(|| "Bản cập nhật mới chưa sẵn sàng. Vui lòng thử lại sau.".to_string())?;
     let sig_asset = release
         .assets
         .iter()
         .find(|a| a.name == "manifest.json.sig")
-        .ok_or_else(|| {
-            format!(
-                "Không tìm thấy chữ ký số (manifest.json.sig) cho bản {}.",
-                release.tag_name
-            )
-        })?;
+        .ok_or_else(|| "Bản cập nhật mới chưa sẵn sàng. Vui lòng thử lại sau.".to_string())?;
 
     let m_bytes = download_small_asset(
         client,
@@ -746,10 +727,7 @@ fn verify_authenticode_if_current_signed(current_exe: &Path, new_exe: &Path) -> 
     if get_authenticode_status(current_exe).as_deref() == Some("Valid") {
         let new_status = get_authenticode_status(new_exe).unwrap_or_default();
         if new_status != "Valid" {
-            return Err(format!(
-                "Chữ ký Authenticode của bản mới không hợp lệ ({}).",
-                new_status
-            ));
+            return Err("Chữ ký của bản cập nhật không hợp lệ. Đã hủy cài đặt.".into());
         }
     }
     Ok(())
@@ -777,7 +755,7 @@ fn run_preflight_self_test(new_exe: &Path) -> Result<(), String> {
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("Không thể chạy kiểm tra bản mới (--self-test): {}", e))?;
+        .map_err(|_| "Không thể kiểm tra bản cập nhật mới.".to_string())?;
 
     let deadline = Instant::now() + Duration::from_secs(30);
     let status = loop {
@@ -787,18 +765,18 @@ fn run_preflight_self_test(new_exe: &Path) -> Result<(), String> {
                 if Instant::now() >= deadline {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err("Kiểm tra bản mới (--self-test) bị quá thời gian.".into());
+                    return Err("Kiểm tra bản cập nhật bị quá thời gian. Vui lòng thử lại.".into());
                 }
                 std::thread::sleep(Duration::from_millis(100));
             }
-            Err(e) => {
-                return Err(format!("Lỗi khi chờ --self-test: {}", e));
+            Err(_) => {
+                return Err("Không thể kiểm tra bản cập nhật mới.".into());
             }
         }
     };
 
     if !status.success() {
-        return Err("Bản cập nhật không vượt qua kiểm tra tự động (--self-test).".into());
+        return Err("Bản cập nhật chưa sẵn sàng để cài đặt. Vui lòng thử lại sau.".into());
     }
     Ok(())
 }
@@ -902,9 +880,9 @@ try { Start-Process -FilePath 'powershell.exe' -ArgumentList $argStr -Verb RunAs
             .env("KOTOJP_UPD_COMP", &comp_str)
             .creation_flags(0x08000000)
             .status()
-            .map_err(|e| format!("Không thể khởi chạy tiến trình cập nhật (UAC): {}", e))?;
+            .map_err(|_| "Không thể khởi chạy trình cài đặt bản cập nhật.".to_string())?;
         if !status.success() {
-            return Err("Đã hủy quyền quản trị (UAC) — quá trình cập nhật bị dừng.".into());
+            return Err("Bạn chưa cấp quyền cài đặt nên quá trình cập nhật đã dừng lại.".into());
         }
     } else {
         std::process::Command::new("powershell.exe")
@@ -985,7 +963,7 @@ pub async fn download_and_apply_update(
         || update.filename.contains('\\')
         || update.filename.contains("..")
     {
-        return Err("Tên tệp cập nhật trong manifest không hợp lệ.".into());
+        return Err("Tệp cập nhật không hợp lệ. Vui lòng thử lại sau.".into());
     }
 
     let update_dir = std::env::temp_dir().join("kotojp-update");
@@ -1020,12 +998,9 @@ pub async fn download_and_apply_update(
         .get(parsed_url)
         .send()
         .await
-        .map_err(|e| format!("Lỗi tải bản cập nhật từ GitHub: {}", e))?;
+        .map_err(|_| "Không thể tải bản cập nhật. Hãy kiểm tra kết nối mạng.".to_string())?;
     if !resp.status().is_success() {
-        return Err(format!(
-            "Không tải được bản cập nhật từ GitHub (HTTP {}).",
-            resp.status().as_u16()
-        ));
+        return Err("Không thể tải bản cập nhật lúc này. Vui lòng thử lại sau.".into());
     }
 
     let mut file =
@@ -1049,7 +1024,7 @@ pub async fn download_and_apply_update(
 
         if downloaded > update.size {
             let _ = std::fs::remove_file(&part_path);
-            return Err("Kích thước file tải về vượt quá manifest đã ký.".into());
+            return Err("Tệp cập nhật không hợp lệ. Vui lòng thử lại sau.".into());
         }
 
         if downloaded - last_emit >= 64 * 1024 || downloaded == update.size {
@@ -1072,21 +1047,18 @@ pub async fn download_and_apply_update(
         "verifying",
         update.size,
         update.size,
-        "Đang xác thực SHA-256 & định dạng ứng dụng...",
+        "Đang kiểm tra độ an toàn của bản cập nhật...",
     );
 
     if downloaded != update.size {
         let _ = std::fs::remove_file(&part_path);
-        return Err(format!(
-            "Tải thiếu dữ liệu ({} / {} bytes).",
-            downloaded, update.size
-        ));
+        return Err("Tải bản cập nhật bị thiếu dữ liệu. Vui lòng thử lại.".into());
     }
 
     let actual_sha = hex::encode(hasher.finalize());
     if actual_sha != update.sha256 {
         let _ = std::fs::remove_file(&part_path);
-        return Err("Mã kiểm tra SHA-256 không khớp! Đã hủy cài đặt để đảm bảo an toàn.".into());
+        return Err("Tệp tải về không an toàn hoặc bị lỗi. Đã hủy cài đặt.".into());
     }
 
     let (final_new_exe, companion_dir): (PathBuf, Option<PathBuf>) =

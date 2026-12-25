@@ -14,6 +14,14 @@ use std::sync::{Arc, Mutex};
 
 uniffi::setup_scaffolding!();
 
+/// Single canonical dataset version shared by Windows Desktop and Android.
+pub const VOCAB_DATASET_VERSION: &str = "2026-12-25-v3.1.0";
+
+#[uniffi::export]
+pub fn vocab_dataset_version() -> String {
+    VOCAB_DATASET_VERSION.to_string()
+}
+
 #[uniffi::export]
 pub fn parse_furigana(surface: String, reading: String) -> Vec<RubySegment> {
     japanese::parse_furigana(&surface, &reading)
@@ -77,6 +85,31 @@ impl KotoJpCore {
     ) -> Result<SrsCardRecord, KotoJpError> {
         self.db_lock()?
             .submit_review(&vocab_id, rating, duration_ms, None)
+    }
+
+    pub fn submit_quiz_answer(
+        &self,
+        vocab_id: String,
+        is_correct: bool,
+        duration_ms: i64,
+    ) -> Result<SrsCardRecord, KotoJpError> {
+        self.db_lock()?
+            .submit_quiz_answer(&vocab_id, is_correct, duration_ms, None)
+    }
+
+    pub fn can_undo_review(&self) -> bool {
+        self.db_lock()
+            .map(|db| db.can_undo_review())
+            .unwrap_or(false)
+    }
+
+    pub fn clear_review_undo(&self) -> Result<(), KotoJpError> {
+        self.db_lock()?.clear_review_undo();
+        Ok(())
+    }
+
+    pub fn undo_last_review(&self) -> Result<Option<String>, KotoJpError> {
+        self.db_lock()?.undo_last_review()
     }
 
     pub fn get_due_cards(

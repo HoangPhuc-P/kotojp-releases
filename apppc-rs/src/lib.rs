@@ -7,23 +7,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub const EMBEDDED_VOCAB: &str = include_str!("../../data/vocab_data.json");
-pub const VOCAB_DATASET_VERSION: &str = "2026-12-24-v3.0.0";
 
 pub fn init_core(data_dir: &Path) -> Result<Arc<KotoJpCore>, String> {
     let db_path = data_dir.join("kotojp.db");
     let core = KotoJpCore::open(db_path.to_string_lossy().to_string())
         .map_err(|e| format!("Không thể mở cơ sở dữ liệu {:?}: {}", db_path, e))?;
 
+    let expected_ver = kotojp_core::vocab_dataset_version();
     let cur_vocab_ver = core
         .get_setting("vocab_dataset_version".into())
         .ok()
         .flatten();
-    if core.vocab_count().unwrap_or(0) == 0
-        || cur_vocab_ver.as_deref() != Some(VOCAB_DATASET_VERSION)
-    {
+    if core.vocab_count().unwrap_or(0) == 0 || cur_vocab_ver.as_deref() != Some(&expected_ver) {
         core.import_vocab_json(EMBEDDED_VOCAB.to_string())
             .map_err(|e| format!("Không thể nạp dữ liệu từ vựng: {}", e))?;
-        core.set_setting("vocab_dataset_version".into(), VOCAB_DATASET_VERSION.into())
+        core.set_setting("vocab_dataset_version".into(), expected_ver)
             .map_err(|e| format!("Không thể lưu phiên bản dữ liệu: {}", e))?;
     }
 
@@ -49,10 +47,20 @@ pub fn run_self_test() -> Result<String, String> {
 
     let core = init_core(&test_dir)?;
     let vocab_n = core.vocab_count().map_err(|e| e.to_string())?;
-    if vocab_n < 807 {
-        return Err(format!("Expected 807 vocab, got {}", vocab_n));
+    let lessons_n = core
+        .get_lesson_summaries()
+        .map_err(|e| e.to_string())?
+        .len();
+    if vocab_n != 807 || lessons_n != 20 {
+        return Err(format!(
+            "Expected 807 vocab / 20 lessons, got {} / {}",
+            vocab_n, lessons_n
+        ));
     }
-    lines.push(format!("[PASS] SQLite DB seeded: {} vocab", vocab_n));
+    lines.push(format!(
+        "[PASS] SQLite DB seeded: {} pure N3 vocab across {} lessons",
+        vocab_n, lessons_n
+    ));
 
     // 2. Search across Romaji, Katakana, & accent-stripped Vietnamese
     let s1 = core
@@ -83,7 +91,7 @@ pub fn run_self_test() -> Result<String, String> {
     }
     lines.push("[PASS] Furigana okurigana alignment OK".into());
 
-    // 4. FSRS v5 review & dashboard stats
+    // 4. FSRS v5 review, Undo & dashboard stats
     let prev = core
         .preview_card_schedule("vocab_18_01".into())
         .map_err(|e| e.to_string())?;
@@ -94,9 +102,25 @@ pub fn run_self_test() -> Result<String, String> {
     if card.reps != 1 || stats.reviewed_today < 1 || prev.good_days < 1 {
         return Err("FSRS v5 review check failed".into());
     }
+    if !core.can_undo_review() {
+        return Err("Undo stack missing after review".into());
+    }
+    let undone = core.undo_last_review().map_err(|e| e.to_string())?;
+    if undone.as_deref() != Some("vocab_18_01")
+        || core
+            .get_dashboard_stats()
+            .map_err(|e| e.to_string())?
+            .reviewed_today
+            != 0
+    {
+        return Err("Undo review check failed".into());
+    }
+    let _ = core
+        .submit_quiz_answer("vocab_18_01".into(), true, 900)
+        .map_err(|e| e.to_string())?;
     lines.push(format!(
-        "[PASS] FSRS v5 OK (Good -> {} days, reviewed_today={})",
-        card.scheduled_days, stats.reviewed_today
+        "[PASS] SRS, Undo & Quiz Progress OK (Good -> {} days)",
+        card.scheduled_days
     ));
 
     // 5. Quiz (4 modes) & Backup/Restore (.kotojp)
