@@ -8,6 +8,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -167,11 +168,10 @@ class MainActivity : ComponentActivity() {
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Icon(
-                                                painterResource(R.drawable.ic_ui_app_mark),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(21.dp)
+                                            Image(
+                                                painter = painterResource(R.drawable.ic_brand_badge),
+                                                contentDescription = "KotoJP",
+                                                modifier = Modifier.size(24.dp)
                                             )
                                             Text(
                                                 text = NAV_ITEMS[currentTab].label,
@@ -184,6 +184,15 @@ class MainActivity : ComponentActivity() {
                                         }
                                     },
                                     actions = {
+                                        IconButton(onClick = {
+                                            startActivity(Intent(this@MainActivity, QuickLookupActivity::class.java))
+                                        }) {
+                                            Icon(
+                                                painterResource(R.drawable.ic_ui_search),
+                                                contentDescription = "Tra nhanh",
+                                                modifier = Modifier.size(21.dp)
+                                            )
+                                        }
                                         IconButton(onClick = { vm.toggleDarkMode() }) {
                                             Icon(
                                                 painterResource(if (state.darkMode) R.drawable.ic_ui_sun else R.drawable.ic_ui_moon),

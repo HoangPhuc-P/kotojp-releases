@@ -9,6 +9,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ---
 
+## [4.0.0] - 2026-12-26
+
+### Added
+- **Unified Full-Color Brand Icon (PC Inside/Outside ↔ Android):** Removed mismatched translucent sheen and aligned Torii + Sakura geometry (`1.35x` optical zoom matching Android Adaptive Icon crop) across `shared-design/app-icon.svg`, `apppc-rs/icons/icon.ico`, `shared-design/icons/app-icon.png` (rendered natively via `gpui::img` in PC TitleBar), and `appandroid-kt/.../drawable/ic_brand_badge.xml` (TopAppBar). Added Win32 `SetCurrentProcessExplicitAppUserModelID("vn.kotojp.desktop")`, `EnumThreadWindows`, `WM_SETICON` (`ICON_SMALL`/`ICON_BIG`/`ICON_SMALL2`), and `SetClassLongPtrW` (`GCLP_HICON`/`GCLP_HICONSM`) with delayed post-frame binding.
+- **1-Tap Offline QR Code LAN Sync (2-Way, AES-256-GCM):** Added `kotojp-core/src/sync.rs` (gzip + AES-256-GCM with AAD), `apppc-rs/src/lan_sync.rs` (ephemeral Tokio HTTP LAN host + `qrcode` matrix + 3-minute timeout), native GPUI QR renderer (`koto_qr_matrix`), Android CameraX + ZXing pure-offline QR scanner (`QrScannerSheet.kt`), and `LanSyncClient.kt` (RFC1918 private-IP enforcement + multi-IP fallback + manual entry tab). Syncs FSRS cards, review logs, favorites, settings, mined custom words, and personal notes in `<1s`.
+- **Extended 100% Offline Dictionary (23,000 Words + 2,136 Jōyō Kanji):** Added reproducible `scripts/build-dictionary-pack.py` generating `data/dict_core.json.gz` (1.23 MB: 807 curated N3 + 22,193 JMdict Common words with 17,182 Kanjium pitch accents & 577 Gairaigo origins) and `data/kanji_joyo.json.gz` (91 KB: 2,136 Jōyō Kanji with 1,900 Hán Việt readings, On/Kun, radicals, strokes, JLPT).
+- **Latin Lookup, Live Romaji IME, Deinflection & Conjugation Engine:** Added `romaji.rs`, `deinflect.rs`, and `conjugate.rs` supporting Romaji, accent-stripped Vietnamese, English, Gairaigo loanword origin, recursive verb/adjective deinflection (e.g. `tabenakatta` → `食べる`), and 10-form conjugation tables with per-row TTS.
+- **Quick Dictionary 2.0 (PC & Android):** Upgraded PC Spotlight into a 2-pane live dictionary popup (deinflection banner, history, Pitch Accent contour, Kanji breakdown, `+ Thêm vào SRS`) plus zero-polling Win32 global hotkey `Ctrl+Shift+J` reading short clipboard text. Added Android `QuickLookupActivity` (`ACTION_PROCESS_TEXT` "Tra KotoJP" & `ACTION_SEND`) and TopAppBar quick-search button.
+- **Active Recall Typing Mode, Mine-to-SRS, Personal Notes & SRS Forecast:** Added 3rd Practice mode (**Gõ đáp án** with live Romaji→Hiragana conversion into FSRS v5), `lesson = 0` ("Từ của tôi") mining, QR-synced personal notes, 14-day SRS Review Forecast chart, Card Maturity stacked bar, FSRS retention target (`85% / 90% / 95%`), new cards/day cap, and auto-speak toggle.
+- **6 New Unified UI Icons:** Added `qr-code`, `keyboard`, `history`, `plus`, `edit`, and `kanji` across `shared-design/icons/*.svg` and Android VectorDrawables (`32` total).
+
+---
+
 ## [3.1.0] - 2026-12-25
 
 ### Added

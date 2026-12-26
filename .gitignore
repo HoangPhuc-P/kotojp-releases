@@ -59,6 +59,7 @@ user_progress.json
 .venv/
 venv/
 scripts/.cache/
+scripts/.dict_cache/
 
 # --- Raw Copyrighted Textbook Inputs (Local Reference Only) ---
 picturesource/

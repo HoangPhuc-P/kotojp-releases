@@ -1,7 +1,9 @@
+use crate::lan_sync::LanSyncHandle;
 use crate::updater::{self, UpdaterState};
 use kotojp_core::KotoJpCore;
 use kotojp_ui::platform::{PlatformBridge, PlatformEvent, UpdateAvailableInfo, UpdateProgressInfo};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
 fn is_dir_writable(dir: &Path) -> bool {
@@ -77,11 +79,15 @@ struct TtsGuard {
 pub struct WindowsShutdownHandle {
     tts_tx: Arc<Mutex<Option<mpsc::Sender<TtsRequest>>>>,
     tts_state: Arc<Mutex<TtsGuard>>,
+    hotkey_thread_id: Arc<AtomicU32>,
+    lan_sync: Arc<LanSyncHandle>,
 }
 
 impl WindowsShutdownHandle {
-    /// Cleanly terminate the warm TTS worker thread and child `powershell.exe` process.
+    /// Cleanly terminate the warm TTS worker thread, global hotkey thread, and LAN sync server.
     pub fn shutdown(&self) {
+        self.lan_sync.stop();
+        stop_global_hotkey_thread(&self.hotkey_thread_id);
         if let Ok(mut tx) = self.tts_tx.lock() {
             tx.take();
         }
@@ -100,6 +106,7 @@ pub struct WindowsPlatformBridge {
     rt: OnceLock<tokio::runtime::Runtime>,
     updater: Arc<UpdaterState>,
     shutdown: WindowsShutdownHandle,
+    hotkey_enabled: Arc<AtomicBool>,
     ev_tx: mpsc::Sender<PlatformEvent>,
     ev_rx: Mutex<mpsc::Receiver<PlatformEvent>>,
     sig_tx: async_channel::Sender<()>,
@@ -109,13 +116,25 @@ pub struct WindowsPlatformBridge {
 impl WindowsPlatformBridge {
     pub fn new(ev_tx: mpsc::Sender<PlatformEvent>, ev_rx: mpsc::Receiver<PlatformEvent>) -> Self {
         let (sig_tx, sig_rx) = async_channel::bounded(1);
+        let hotkey_enabled = Arc::new(AtomicBool::new(true));
+        let hotkey_thread_id = Arc::new(AtomicU32::new(0));
+        let lan_sync = Arc::new(LanSyncHandle::default());
+        spawn_global_hotkey_thread(
+            ev_tx.clone(),
+            sig_tx.clone(),
+            Arc::clone(&hotkey_enabled),
+            Arc::clone(&hotkey_thread_id),
+        );
         Self {
             rt: OnceLock::new(),
             updater: Arc::new(UpdaterState::default()),
             shutdown: WindowsShutdownHandle {
                 tts_tx: Arc::new(Mutex::new(None)),
                 tts_state: Arc::new(Mutex::new(TtsGuard::default())),
+                hotkey_thread_id,
+                lan_sync,
             },
+            hotkey_enabled,
             ev_tx,
             ev_rx: Mutex::new(ev_rx),
             sig_tx,
@@ -440,4 +459,221 @@ impl PlatformBridge for WindowsPlatformBridge {
     fn event_signal(&self) -> Option<async_channel::Receiver<()>> {
         self.sig_rx.lock().ok().and_then(|mut g| g.take())
     }
+
+    fn set_global_hotkey_enabled(&self, enabled: bool) {
+        self.hotkey_enabled.store(enabled, Ordering::Relaxed);
+    }
+
+    fn start_lan_sync(&self, core: Arc<KotoJpCore>) {
+        self.shutdown.lan_sync.start(
+            self.runtime(),
+            core,
+            self.ev_tx.clone(),
+            self.sig_tx.clone(),
+        );
+    }
+
+    fn stop_lan_sync(&self) {
+        self.shutdown.lan_sync.stop();
+    }
 }
+
+#[cfg(target_os = "windows")]
+fn read_short_clipboard_text() -> Option<String> {
+    use std::ffi::c_void;
+    const CF_UNICODETEXT: u32 = 13;
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn OpenClipboard(hwnd: *mut c_void) -> i32;
+        fn CloseClipboard() -> i32;
+        fn GetClipboardData(uformat: u32) -> *mut c_void;
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GlobalLock(hmem: *mut c_void) -> *mut u16;
+        fn GlobalUnlock(hmem: *mut c_void) -> i32;
+    }
+
+    unsafe {
+        if OpenClipboard(std::ptr::null_mut()) == 0 {
+            return None;
+        }
+        let handle = GetClipboardData(CF_UNICODETEXT);
+        let result = if handle.is_null() {
+            None
+        } else {
+            let ptr = GlobalLock(handle);
+            if ptr.is_null() {
+                None
+            } else {
+                let mut len = 0usize;
+                while len < 128 && *ptr.add(len) != 0 {
+                    len += 1;
+                }
+                let slice = std::slice::from_raw_parts(ptr, len);
+                let text = String::from_utf16_lossy(slice);
+                GlobalUnlock(handle);
+                let trimmed = text.trim();
+                if !trimmed.is_empty()
+                    && trimmed.chars().count() <= 64
+                    && !trimmed.contains('\n')
+                    && !trimmed.contains('\r')
+                {
+                    Some(trimmed.to_string())
+                } else {
+                    None
+                }
+            }
+        };
+        CloseClipboard();
+        result
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn bring_process_window_to_front() {
+    use std::ffi::c_void;
+    const SW_RESTORE: i32 = 9;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcessId() -> u32;
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn EnumWindows(
+            cb: unsafe extern "system" fn(*mut c_void, isize) -> i32,
+            lparam: isize,
+        ) -> i32;
+        fn GetWindowThreadProcessId(hwnd: *mut c_void, lpdw_process_id: *mut u32) -> u32;
+        fn IsWindowVisible(hwnd: *mut c_void) -> i32;
+        fn ShowWindow(hwnd: *mut c_void, cmd: i32) -> i32;
+        fn SetForegroundWindow(hwnd: *mut c_void) -> i32;
+    }
+
+    unsafe extern "system" fn enum_cb(hwnd: *mut c_void, lparam: isize) -> i32 {
+        let target_pid = lparam as u32;
+        let mut pid = 0u32;
+        unsafe {
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == target_pid && IsWindowVisible(hwnd) != 0 {
+                ShowWindow(hwnd, SW_RESTORE);
+                SetForegroundWindow(hwnd);
+                return 0;
+            }
+        }
+        1
+    }
+
+    unsafe {
+        let pid = GetCurrentProcessId();
+        EnumWindows(enum_cb, pid as isize);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn spawn_global_hotkey_thread(
+    ev_tx: mpsc::Sender<PlatformEvent>,
+    sig_tx: async_channel::Sender<()>,
+    enabled: Arc<AtomicBool>,
+    thread_id_slot: Arc<AtomicU32>,
+) {
+    #[repr(C)]
+    struct Msg {
+        hwnd: *mut std::ffi::c_void,
+        message: u32,
+        wparam: usize,
+        lparam: isize,
+        time: u32,
+        pt_x: i32,
+        pt_y: i32,
+    }
+
+    const MOD_CONTROL: u32 = 0x0002;
+    const MOD_SHIFT: u32 = 0x0004;
+    const MOD_NOREPEAT: u32 = 0x4000;
+    const VK_J: u32 = 0x4A;
+    const WM_HOTKEY: u32 = 0x0312;
+    const HOTKEY_ID: i32 = 0x4B54;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentThreadId() -> u32;
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn RegisterHotKey(hwnd: *mut std::ffi::c_void, id: i32, fs_modifiers: u32, vk: u32) -> i32;
+        fn UnregisterHotKey(hwnd: *mut std::ffi::c_void, id: i32) -> i32;
+        fn GetMessageW(
+            lp_msg: *mut Msg,
+            hwnd: *mut std::ffi::c_void,
+            wmsg_filter_min: u32,
+            wmsg_filter_max: u32,
+        ) -> i32;
+    }
+
+    std::thread::spawn(move || unsafe {
+        let tid = GetCurrentThreadId();
+        thread_id_slot.store(tid, Ordering::Relaxed);
+        if RegisterHotKey(
+            std::ptr::null_mut(),
+            HOTKEY_ID,
+            MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT,
+            VK_J,
+        ) == 0
+        {
+            thread_id_slot.store(0, Ordering::Relaxed);
+            return;
+        }
+        let mut msg = Msg {
+            hwnd: std::ptr::null_mut(),
+            message: 0,
+            wparam: 0,
+            lparam: 0,
+            time: 0,
+            pt_x: 0,
+            pt_y: 0,
+        };
+        while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+            if msg.message == WM_HOTKEY
+                && msg.wparam == HOTKEY_ID as usize
+                && enabled.load(Ordering::Relaxed)
+            {
+                let clip = read_short_clipboard_text();
+                bring_process_window_to_front();
+                let _ = ev_tx.send(PlatformEvent::OpenQuickLookup(clip));
+                let _ = sig_tx.try_send(());
+            }
+        }
+        UnregisterHotKey(std::ptr::null_mut(), HOTKEY_ID);
+        thread_id_slot.store(0, Ordering::Relaxed);
+    });
+}
+
+#[cfg(target_os = "windows")]
+fn stop_global_hotkey_thread(thread_id_slot: &AtomicU32) {
+    const WM_QUIT: u32 = 0x0012;
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn PostThreadMessageW(id_thread: u32, msg: u32, wparam: usize, lparam: isize) -> i32;
+    }
+    let tid = thread_id_slot.swap(0, Ordering::Relaxed);
+    if tid != 0 {
+        unsafe {
+            PostThreadMessageW(tid, WM_QUIT, 0, 0);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn spawn_global_hotkey_thread(
+    _ev_tx: mpsc::Sender<PlatformEvent>,
+    _sig_tx: async_channel::Sender<()>,
+    _enabled: Arc<AtomicBool>,
+    _thread_id_slot: Arc<AtomicU32>,
+) {
+}
+
+#[cfg(not(target_os = "windows"))]
+fn stop_global_hotkey_thread(_thread_id_slot: &AtomicU32) {}

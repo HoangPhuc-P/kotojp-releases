@@ -22,12 +22,28 @@ pub struct UpdateAvailableInfo {
 }
 
 #[derive(Clone, Debug)]
+pub struct LanSyncSessionInfo {
+    pub qr_modules: Vec<bool>,
+    pub qr_size: usize,
+    pub ips: Vec<String>,
+    pub port: u16,
+    pub pin: String,
+    pub key_b64: String,
+    pub expires_at_sec: u64,
+}
+
+#[derive(Clone, Debug)]
 pub enum PlatformEvent {
     OpenSpotlight,
+    OpenQuickLookup(Option<String>),
     TtsNotice(String),
     UpdateCheckDone(Result<UpdateAvailableInfo, String>),
     UpdateProgress(UpdateProgressInfo),
     UpdateInstallError(String),
+    LanSyncStarted(LanSyncSessionInfo),
+    LanSyncCompleted(String),
+    LanSyncError(String),
+    LanSyncStopped,
 }
 
 /// Platform capabilities implemented natively by the host (Windows Desktop / Headless test).
@@ -47,6 +63,9 @@ pub trait PlatformBridge: Send + Sync {
     fn event_signal(&self) -> Option<async_channel::Receiver<()>> {
         None
     }
+    fn set_global_hotkey_enabled(&self, _enabled: bool) {}
+    fn start_lan_sync(&self, _core: Arc<KotoJpCore>) {}
+    fn stop_lan_sync(&self) {}
 }
 
 /// Headless / default no-op bridge for unit tests and `--self-test`.

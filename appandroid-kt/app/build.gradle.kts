@@ -52,8 +52,8 @@ android {
         applicationId = "vn.kotojp.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "3.1.0"
+        versionCode = 13
+        versionName = "4.0.0"
 
         buildConfigField("String", "GITHUB_REPO", "\"$embeddedGithubRepo\"")
         buildConfigField("String", "UPDATE_PUBLIC_KEY", "\"$embeddedUpdatePublicKey\"")
@@ -133,6 +133,14 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     // Glance for Home Screen Widget
     implementation("androidx.glance:glance-appwidget:1.1.1")
+
+    // Offline CameraX + ZXing QR scanner for LAN 2-way sync (zero Google Play Services)
+    val cameraxVersion = "1.4.0"
+    implementation("androidx.camera:camera-core:$cameraxVersion")
+    implementation("androidx.camera:camera-camera2:$cameraxVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
+    implementation("androidx.camera:camera-view:$cameraxVersion")
+    implementation("com.google.zxing:core:3.5.3")
 
     // UniFFI Kotlin runtime dependency (JNA AAR)
     implementation("net.i2p.crypto:eddsa:0.3.0")

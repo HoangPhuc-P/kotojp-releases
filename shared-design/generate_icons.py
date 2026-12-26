@@ -146,7 +146,48 @@ UI_ICONS = {
         '<path fill="currentColor" d="M6.8 8.2h2.3l-.5 11.8a1 1 0 0 1-1 1h-.5a1 1 0 0 1-1-1z"/>',
         '<path fill="currentColor" d="M14.9 8.2h2.3l.7 11.8a1 1 0 0 1-1 1h-.5a1 1 0 0 1-1-1z"/>',
         '<path fill="currentColor" d="M12 16.2m-2.1 0a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0-4.2 0"/>'
-    ]
+    ],
+    "qr-code": [
+        '<rect x="3" y="3" width="7" height="7" rx="1"/>',
+        '<rect x="14" y="3" width="7" height="7" rx="1"/>',
+        '<rect x="3" y="14" width="7" height="7" rx="1"/>',
+        '<path d="M14 14h3v3h-3z"/>',
+        '<path d="M20 14h1v4h-1"/>',
+        '<path d="M14 20h4"/>',
+        '<path d="M20 20h1"/>'
+    ],
+    "keyboard": [
+        '<rect x="2" y="5" width="20" height="14" rx="2"/>',
+        '<path d="M6 9h.01"/>',
+        '<path d="M10 9h.01"/>',
+        '<path d="M14 9h.01"/>',
+        '<path d="M18 9h.01"/>',
+        '<path d="M6 13h.01"/>',
+        '<path d="M10 13h.01"/>',
+        '<path d="M14 13h.01"/>',
+        '<path d="M18 13h.01"/>',
+        '<path d="M8 16h8"/>'
+    ],
+    "history": [
+        '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>',
+        '<path d="M3 3v5h5"/>',
+        '<path d="M12 7v5l3 2"/>'
+    ],
+    "plus": [
+        '<path d="M12 5v14"/>',
+        '<path d="M5 12h14"/>'
+    ],
+    "edit": [
+        '<path d="M12 20h9"/>',
+        '<path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>'
+    ],
+    "kanji": [
+        '<path d="M4 6h16"/>',
+        '<path d="M12 3v3"/>',
+        '<path d="M6 10h12v5H6z"/>',
+        '<path d="M12 6v15"/>',
+        '<path d="M5 20h14"/>'
+    ],
 }
 
 
@@ -250,45 +291,20 @@ def lerp_color(c1, c2, t):
     return tuple(int(c1[i] + (c2[i] - c1[i]) * t) for i in range(3)) + (255,)
 
 
+# Optical zoom matching Android Adaptive Icon 72/108 visible crop
+BADGE_ZOOM = 1.35
+
+
+def _zoom_pt(x: float, y: float, zoom: float = BADGE_ZOOM) -> tuple[float, float]:
+    return (54.0 + (x - 54.0) * zoom, 54.0 + (y - 54.0) * zoom)
+
+
 def render_app_icon(size: int, round_mask: bool = False, rounded_rect: bool = True, tray: bool = False) -> Image.Image:
     """Render crisp supersampled App Icon (4x AA) matching shared-design/app-icon.svg."""
     ss = 4
     S = size * ss
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-
-    if tray:
-        # High-contrast tray emblem on deep indigo rounded badge
-        pad = int(S * 0.06)
-        draw.rounded_rectangle([pad, pad, S - pad, S - pad], radius=int(S * 0.22), fill=(55, 48, 163, 255))
-        scale = S / 108.0
-        # Bold Torii
-        draw.polygon([
-            (18 * scale, 26 * scale),
-            (90 * scale, 26 * scale),
-            (88 * scale, 37 * scale),
-            (20 * scale, 37 * scale),
-        ], fill=(255, 255, 255, 255))
-        draw.rounded_rectangle(
-            [26 * scale, 45 * scale, 82 * scale, 54 * scale],
-            radius=3 * scale,
-            fill=(224, 231, 255, 255),
-        )
-        draw.polygon([
-            (32 * scale, 36 * scale),
-            (42 * scale, 36 * scale),
-            (40 * scale, 84 * scale),
-            (30 * scale, 84 * scale),
-        ], fill=(255, 255, 255, 255))
-        draw.polygon([
-            (66 * scale, 36 * scale),
-            (76 * scale, 36 * scale),
-            (78 * scale, 84 * scale),
-            (68 * scale, 84 * scale),
-        ], fill=(255, 255, 255, 255))
-        cx, cy, r = 54 * scale, 69 * scale, 9 * scale
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(251, 113, 133, 255))
-        return img.resize((size, size), Image.Resampling.LANCZOS)
 
     # Gradient background: #3730A3 -> #4F46E5 -> #6366F1 diagonal
     c_start = (55, 48, 163)
@@ -305,7 +321,7 @@ def render_app_icon(size: int, round_mask: bool = False, rounded_rect: bool = Tr
                 col = lerp_color(c_mid, c_end, (t - 0.55) / 0.45)
             px[x, y] = col
 
-    # Apply shape mask (circle for round Android icon, rounded square for desktop/legacy)
+    # Apply shape mask (circle for round Android icon, rounded square for desktop/badge/legacy)
     mask = Image.new("L", (S, S), 0)
     mdraw = ImageDraw.Draw(mask)
     if round_mask:
@@ -317,68 +333,43 @@ def render_app_icon(size: int, round_mask: bool = False, rounded_rect: bool = Tr
 
     img = Image.composite(bg, img, mask)
     draw = ImageDraw.Draw(img)
-
     scale = S / 108.0
-
-    # Subtle top sheen
-    sheen = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    sdraw = ImageDraw.Draw(sheen)
-    sdraw.rounded_rectangle(
-        [16 * scale, 12 * scale, 92 * scale, 54 * scale],
-        radius=8 * scale,
-        fill=(255, 255, 255, 34),
-    )
-    sheen = Image.composite(sheen, Image.new("RGBA", (S, S), (0, 0, 0, 0)), mask)
-    img = Image.alpha_composite(img, sheen)
-    draw = ImageDraw.Draw(img)
+    z = 1.25 if round_mask else BADGE_ZOOM
 
     # Kasagi (curved top Torii lintel)
     kasagi_pts = []
     for i in range(25):
         t = i / 24.0
-        x = (24 + 60 * t) * scale
-        y = (33 + 2.5 * (4 * t * (1 - t))) * scale
-        kasagi_pts.append((x, y))
+        ox = 24 + 60 * t
+        oy = 33 + 2.0 * (4 * t * (1 - t))
+        zx, zy = _zoom_pt(ox, oy, z)
+        kasagi_pts.append((zx * scale, zy * scale))
     for i in range(24, -1, -1):
         t = i / 24.0
-        x = (23 + 62 * t) * scale
-        y = (39 + 2.5 * (4 * t * (1 - t))) * scale
-        kasagi_pts.append((x, y))
+        ox = 23 + 62 * t
+        oy = 39 + 2.0 * (4 * t * (1 - t))
+        zx, zy = _zoom_pt(ox, oy, z)
+        kasagi_pts.append((zx * scale, zy * scale))
     draw.polygon(kasagi_pts, fill=(255, 255, 255, 255))
 
     # Gakuzuka (center strut)
-    draw.rounded_rectangle(
-        [51.5 * scale, 38 * scale, 56.5 * scale, 48 * scale],
-        radius=1.5 * scale,
-        fill=(224, 231, 255, 255),
-    )
+    gx0, gy0 = _zoom_pt(51.5, 38.0, z)
+    gx1, gy1 = _zoom_pt(56.5, 48.0, z)
+    draw.rounded_rectangle([gx0 * scale, gy0 * scale, gx1 * scale, gy1 * scale], radius=1.5 * z * scale, fill=(224, 231, 255, 255))
 
     # Nuki (secondary beam)
-    draw.rounded_rectangle(
-        [30 * scale, 47 * scale, 78 * scale, 53 * scale],
-        radius=2.5 * scale,
-        fill=(224, 231, 255, 255),
-    )
+    nx0, ny0 = _zoom_pt(30.0, 47.0, z)
+    nx1, ny1 = _zoom_pt(78.0, 53.0, z)
+    draw.rounded_rectangle([nx0 * scale, ny0 * scale, nx1 * scale, ny1 * scale], radius=2.5 * z * scale, fill=(224, 231, 255, 255))
 
     # Left & Right Pillars
-    draw.polygon([
-        (36 * scale, 39 * scale),
-        (43 * scale, 39 * scale),
-        (41 * scale, 79 * scale),
-        (34 * scale, 79 * scale),
-    ], fill=(255, 255, 255, 255))
-    draw.polygon([
-        (65 * scale, 39 * scale),
-        (72 * scale, 39 * scale),
-        (74 * scale, 79 * scale),
-        (67 * scale, 79 * scale),
-    ], fill=(255, 255, 255, 255))
+    draw.polygon([tuple(c * scale for c in _zoom_pt(px0, py0, z)) for (px0, py0) in [(36, 39), (43, 39), (41, 79), (34, 79)]], fill=(255, 255, 255, 255))
+    draw.polygon([tuple(c * scale for c in _zoom_pt(px0, py0, z)) for (px0, py0) in [(65, 39), (72, 39), (74, 79), (67, 79)]], fill=(255, 255, 255, 255))
 
     # Sakura Coral accent dot
-    cx, cy, r = 54 * scale, 64 * scale, 6.5 * scale
-    draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(251, 113, 133, 255))
-    r2 = 2.8 * scale
-    draw.ellipse([cx - r2, cy - r2, cx + r2, cy + r2], fill=(255, 241, 242, 140))
+    cx, cy = _zoom_pt(54.0, 64.0, z)
+    r = 6.5 * z * scale
+    draw.ellipse([cx * scale - r, cy * scale - r, cx * scale + r, cy * scale + r], fill=(251, 113, 133, 255))
 
     return img.resize((size, size), Image.Resampling.LANCZOS)
 
@@ -423,18 +414,20 @@ def _inside_rounded_rect(x: float, y: float, x0: float, y0: float, x1: float, y1
 
 
 def _render_app_icon_stdlib(size: int, round_mask: bool = False, rounded_rect: bool = True) -> bytes:
-    """Pure-Python 2x-supersampled RGBA renderer matching shared-design/app-icon.svg."""
-    ss = 2 if size >= 96 else 4
+    """Pure-Python 4x-supersampled RGBA renderer matching shared-design/app-icon.svg."""
+    ss = 4 if size <= 128 else 2
     S = size * ss
     c_start = (55, 48, 163)
     c_mid = (79, 70, 229)
     c_end = (99, 102, 241)
-    scale = S / 108.0
     inv_scale = 108.0 / S
+    z = 1.25 if round_mask else BADGE_ZOOM
+    inv_z = 1.0 / z
     buf = bytearray(S * S * 4)
 
     for py in range(S):
         vy = (py + 0.5) * inv_scale
+        uy = 54.0 + (vy - 54.0) * inv_z
         for px in range(S):
             vx = (px + 0.5) * inv_scale
             # Shape mask in 108x108 coordinates
@@ -459,49 +452,38 @@ def _render_app_icon_stdlib(size: int, round_mask: bool = False, rounded_rect: b
                 g = c_mid[1] + (c_end[1] - c_mid[1]) * u
                 b = c_mid[2] + (c_end[2] - c_mid[2]) * u
 
-            # Subtle top sheen
-            if _inside_rounded_rect(vx, vy, 16.0, 12.0, 92.0, 54.0, 8.0):
-                alpha = 34.0 / 255.0
-                r = r * (1.0 - alpha) + 255.0 * alpha
-                g = g * (1.0 - alpha) + 255.0 * alpha
-                b = b * (1.0 - alpha) + 255.0 * alpha
+            ux = 54.0 + (vx - 54.0) * inv_z
 
             # Kasagi (curved top lintel)
-            tn = (vx - 23.0) / 62.0
+            tn = (ux - 23.0) / 62.0
             if 0.0 <= tn <= 1.0:
-                curve = 2.5 * (4.0 * tn * (1.0 - tn))
+                curve = 2.0 * (4.0 * tn * (1.0 - tn))
                 y_top = 33.0 + curve
                 y_bot = 39.0 + curve
-                if y_top <= vy <= y_bot and 23.5 <= vx <= 84.5:
+                if y_top <= uy <= y_bot and 23.5 <= ux <= 84.5:
                     r, g, b = 255.0, 255.0, 255.0
 
             # Gakuzuka (center strut)
-            if _inside_rounded_rect(vx, vy, 51.5, 38.0, 56.5, 48.0, 1.5):
+            if _inside_rounded_rect(ux, uy, 51.5, 38.0, 56.5, 48.0, 1.5):
                 r, g, b = 224.0, 231.0, 255.0
 
             # Nuki (secondary beam)
-            if _inside_rounded_rect(vx, vy, 30.0, 47.0, 78.0, 53.0, 2.5):
+            if _inside_rounded_rect(ux, uy, 30.0, 47.0, 78.0, 53.0, 2.5):
                 r, g, b = 224.0, 231.0, 255.0
 
             # Left & Right Pillars (slight inward taper)
-            if 39.0 <= vy <= 79.0:
-                f = (vy - 39.0) / 40.0
-                if (36.0 - 2.0 * f) <= vx <= (43.0 - 2.0 * f):
+            if 39.0 <= uy <= 79.0:
+                f = (uy - 39.0) / 40.0
+                if (36.0 - 2.0 * f) <= ux <= (43.0 - 2.0 * f):
                     r, g, b = 255.0, 255.0, 255.0
-                elif (65.0 + 2.0 * f) <= vx <= (72.0 + 2.0 * f):
+                elif (65.0 + 2.0 * f) <= ux <= (72.0 + 2.0 * f):
                     r, g, b = 255.0, 255.0, 255.0
 
             # Sakura Coral accent dot
-            dx_c = vx - 54.0
-            dy_c = vy - 64.0
-            dist_sq = dx_c * dx_c + dy_c * dy_c
-            if dist_sq <= 6.5 * 6.5:
+            dx_c = ux - 54.0
+            dy_c = uy - 64.0
+            if dx_c * dx_c + dy_c * dy_c <= 6.5 * 6.5:
                 r, g, b = 251.0, 113.0, 133.0
-                if dist_sq <= 2.8 * 2.8:
-                    sa = 140.0 / 255.0
-                    r = r * (1.0 - sa) + 255.0 * sa
-                    g = g * (1.0 - sa) + 241.0 * sa
-                    b = b * (1.0 - sa) + 242.0 * sa
 
             idx = (py * S + px) * 4
             buf[idx] = int(round(r))
@@ -536,6 +518,7 @@ def _render_app_icon_stdlib(size: int, round_mask: bool = False, rounded_rect: b
 
 def generate_pc_icons():
     PC_ICONS_DIR.mkdir(parents=True, exist_ok=True)
+    ICONS_DIR.mkdir(parents=True, exist_ok=True)
     ico_sizes = [16, 24, 32, 48, 64, 128, 256]
     if HAS_PIL:
         base_256 = render_app_icon(256, round_mask=False, rounded_rect=True)
@@ -544,12 +527,19 @@ def generate_pc_icons():
             format="ICO",
             sizes=[(s, s) for s in ico_sizes],
         )
+        render_app_icon(128, round_mask=False, rounded_rect=True).save(
+            ICONS_DIR / "app-icon.png",
+            format="PNG",
+        )
     else:
         frames = [
             (s, _encode_png_rgba(s, s, _render_app_icon_stdlib(s, round_mask=False, rounded_rect=True)))
             for s in ico_sizes
         ]
         _write_ico_from_pngs(PC_ICONS_DIR / "icon.ico", frames)
+        (ICONS_DIR / "app-icon.png").write_bytes(
+            _encode_png_rgba(128, 128, _render_app_icon_stdlib(128, round_mask=False, rounded_rect=True))
+        )
 
 
 def generate_android_icons():
@@ -659,6 +649,57 @@ def generate_android_icons():
         '</vector>\n'
     )
     (drawable_dir / "ic_launcher_monochrome.xml").write_text(mono_xml, encoding="utf-8")
+
+    # Full-color rounded brand badge for Android TopAppBar (1:1 parity with PC TitleBar app-icon.png)
+    badge_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        '    xmlns:aapt="http://schemas.android.com/aapt"\n'
+        '    android:width="24dp"\n'
+        '    android:height="24dp"\n'
+        '    android:viewportWidth="108"\n'
+        '    android:viewportHeight="108">\n'
+        '    <path android:pathData="M22,0 L86,0 Q108,0 108,22 L108,86 Q108,108 86,108 L22,108 Q0,108 0,86 L0,22 Q0,0 22,0 Z">\n'
+        '        <aapt:attr name="android:fillColor">\n'
+        '            <gradient\n'
+        '                android:startX="0"\n'
+        '                android:startY="0"\n'
+        '                android:endX="108"\n'
+        '                android:endY="108"\n'
+        '                android:type="linear">\n'
+        '                <item android:offset="0.0" android:color="#FF3730A3" />\n'
+        '                <item android:offset="0.55" android:color="#FF4F46E5" />\n'
+        '                <item android:offset="1.0" android:color="#FF6366F1" />\n'
+        '            </gradient>\n'
+        '        </aapt:attr>\n'
+        '    </path>\n'
+        '    <group\n'
+        '        android:pivotX="54"\n'
+        '        android:pivotY="54"\n'
+        '        android:scaleX="1.35"\n'
+        '        android:scaleY="1.35">\n'
+        '        <path\n'
+        '            android:fillColor="#FFFFFFFF"\n'
+        '            android:pathData="M24,33 Q54,37 84,33 L85,39 Q54,43 23,39 Z" />\n'
+        '        <path\n'
+        '            android:fillColor="#FFE0E7FF"\n'
+        '            android:pathData="M51.5,38 L56.5,38 L56.5,48 L51.5,48 Z" />\n'
+        '        <path\n'
+        '            android:fillColor="#FFE0E7FF"\n'
+        '            android:pathData="M32,47 L76,47 Q78,47 78,49.5 L78,50.5 Q78,53 76,53 L32,53 Q30,53 30,50.5 L30,49.5 Q30,47 32,47 Z" />\n'
+        '        <path\n'
+        '            android:fillColor="#FFFFFFFF"\n'
+        '            android:pathData="M36,39 L43,39 L41,77 Q41,79 39,79 L36,79 Q34,79 34,77 Z" />\n'
+        '        <path\n'
+        '            android:fillColor="#FFFFFFFF"\n'
+        '            android:pathData="M65,39 L72,39 L74,77 Q74,79 72,79 L69,79 Q67,79 67,77 Z" />\n'
+        '        <path\n'
+        '            android:fillColor="#FFFB7185"\n'
+        '            android:pathData="M54,64 m-6.5,0 a6.5,6.5 0 1,0 13,0 a6.5,6.5 0 1,0 -13,0" />\n'
+        '    </group>\n'
+        '</vector>\n'
+    )
+    (drawable_dir / "ic_brand_badge.xml").write_text(badge_xml, encoding="utf-8", newline="\n")
 
     # Fallback mipmap PNGs
     densities = {

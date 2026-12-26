@@ -15,16 +15,27 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.kotojp_core.ConjugationRow
+import uniffi.kotojp_core.DailyStat
 import uniffi.kotojp_core.DashboardStats
+import uniffi.kotojp_core.DeinflectionMatch
+import uniffi.kotojp_core.DictEntry
+import uniffi.kotojp_core.KanjiInfo
 import uniffi.kotojp_core.KotoJpCore
 import uniffi.kotojp_core.LessonSummary
+import uniffi.kotojp_core.MaturityStats
 import uniffi.kotojp_core.QuizQuestion
 import uniffi.kotojp_core.ReviewRating
 import uniffi.kotojp_core.RubySegment
 import uniffi.kotojp_core.SchedulePreview
 import uniffi.kotojp_core.VocabEntry
+import uniffi.kotojp_core.conjugateWord
+import uniffi.kotojp_core.dictPackVersion
 import uniffi.kotojp_core.parseFurigana
+import uniffi.kotojp_core.romajiToKana
 import uniffi.kotojp_core.vocabDatasetVersion
+import vn.kotojp.app.sync.LanSyncClient
+import vn.kotojp.app.sync.SyncQrParams
 import vn.kotojp.app.update.ApkInstaller
 import vn.kotojp.app.update.GithubAppUpdater
 import vn.kotojp.app.update.UpdateCheckResult
@@ -42,9 +53,18 @@ data class UiState(
     val onboardingDone: Boolean = false,
     val showRomaji: Boolean = true,
     val remindersEnabled: Boolean = true,
+    val fsrsRetention: Double = 0.90,
+    val newCardsPerDay: Int = 20,
+    val autoSpeakOnFlip: Boolean = true,
     val stats: DashboardStats? = null,
     val lessons: List<LessonSummary> = emptyList(),
+    val customVocabCount: Int = 0,
+    val forecast14d: List<DailyStat> = emptyList(),
+    val maturity: MaturityStats? = null,
     val vocabResults: List<VocabEntry> = emptyList(),
+    val dictEntries: List<DictEntry> = emptyList(),
+    val dictDeinflections: List<DeinflectionMatch> = emptyList(),
+    val searchHistory: List<String> = emptyList(),
     val dueCards: List<VocabEntry> = emptyList(),
     val dueSessionId: Int = 0,
     val activeLessonFilter: Int = -1,
@@ -54,6 +74,7 @@ data class UiState(
     val ttsNoticeDismissed: Boolean = false,
     val backupStatus: String = "",
     val backupIsError: Boolean = false,
+    val lanSyncRunning: Boolean = false,
     val updateState: UpdateUiState = UpdateUiState.Idle
 )
 
@@ -112,17 +133,34 @@ class KotoJpViewModel(app: Application) : AndroidViewModel(app), TextToSpeech.On
                     opened.setSetting("vocab_dataset_version", datasetVer)
                 }
 
+                val dictVer = dictPackVersion()
+                if (opened.dictCount() == 0 || opened.kanjiCount() == 0 || opened.getSetting("dict_pack_version") != dictVer) {
+                    val dictGz = app.assets.open("dict_core.json.gz").use { it.readBytes() }
+                    val kanjiGz = app.assets.open("kanji_joyo.json.gz").use { it.readBytes() }
+                    opened.importDictionaryPackGzip(dictGz)
+                    opened.importKanjiPackGzip(kanjiGz)
+                    opened.setSetting("dict_pack_version", dictVer)
+                }
+
                 val dark = (opened.getSetting("theme_mode")
                     ?: opened.getSetting("dark_mode")?.let { if (it == "true") "dark" else "light" }) == "dark"
                 val dailyGoal = opened.getSetting("daily_goal")?.toIntOrNull()?.takeIf { it > 0 } ?: 20
                 val onboardingDone = opened.getSetting("onboarding_done") == "true"
                 val showRomaji = opened.getSetting("show_romaji") != "false"
                 val remindersEnabled = opened.getSetting("reminders_enabled") != "false"
+                val fsrsRetention = opened.getSetting("fsrs_retention")?.toDoubleOrNull()?.takeIf { it in 0.75..0.97 } ?: 0.90
+                val newCardsPerDay = opened.getSetting("new_cards_per_day")?.toIntOrNull()?.takeIf { it > 0 } ?: 20
+                val autoSpeakOnFlip = opened.getSetting("auto_speak_on_flip") != "false"
 
                 val stats = opened.getDashboardStats()
                 val lessons = opened.getLessonSummaries()
+                val customCount = opened.customVocabCount()
+                val forecast = opened.getReviewForecast(14)
+                val maturity = opened.getCardMaturityStats()
                 val vocab = opened.searchVocab("", -1, 0, 1000)
-                val due = opened.getDueCards(-1, 20, 40)
+                val dictRes = opened.quickLookup("", 0, 100, 0)
+                val history = opened.getSearchHistory(10)
+                val due = opened.getDueCards(-1, newCardsPerDay, 40)
                 val leeches = opened.getLeechWords(30)
 
                 _ui.update {
@@ -134,9 +172,18 @@ class KotoJpViewModel(app: Application) : AndroidViewModel(app), TextToSpeech.On
                         onboardingDone = onboardingDone,
                         showRomaji = showRomaji,
                         remindersEnabled = remindersEnabled,
+                        fsrsRetention = fsrsRetention,
+                        newCardsPerDay = newCardsPerDay,
+                        autoSpeakOnFlip = autoSpeakOnFlip,
                         stats = stats,
                         lessons = lessons,
+                        customVocabCount = customCount,
+                        forecast14d = forecast,
+                        maturity = maturity,
                         vocabResults = vocab,
+                        dictEntries = dictRes.entries,
+                        dictDeinflections = dictRes.deinflections,
+                        searchHistory = history,
                         dueCards = due,
                         leechWords = leeches
                     )
@@ -251,13 +298,24 @@ class KotoJpViewModel(app: Application) : AndroidViewModel(app), TextToSpeech.On
         val stats = c.getDashboardStats()
         val lessons = c.getLessonSummaries()
         val leeches = c.getLeechWords(30)
+        val customCount = c.customVocabCount()
+        val forecast = c.getReviewForecast(14)
+        val maturity = c.getCardMaturityStats()
         val vocab = c.searchVocab(lastQuery, lastLesson, lastStatus, 1000)
+        val dictRes = c.quickLookup(lastQuery, 0, 100, 0)
+        val history = c.getSearchHistory(10)
         _ui.update {
             it.copy(
                 stats = stats,
                 lessons = lessons,
+                customVocabCount = customCount,
+                forecast14d = forecast,
+                maturity = maturity,
                 leechWords = leeches,
-                vocabResults = vocab
+                vocabResults = vocab,
+                dictEntries = dictRes.entries,
+                dictDeinflections = dictRes.deinflections,
+                searchHistory = history
             )
         }
     }
@@ -266,12 +324,165 @@ class KotoJpViewModel(app: Application) : AndroidViewModel(app), TextToSpeech.On
         val stats = c.getDashboardStats()
         val lessons = c.getLessonSummaries()
         val leeches = c.getLeechWords(30)
+        val customCount = c.customVocabCount()
+        val forecast = c.getReviewForecast(14)
+        val maturity = c.getCardMaturityStats()
         _ui.update {
             it.copy(
                 stats = stats,
                 lessons = lessons,
+                customVocabCount = customCount,
+                forecast14d = forecast,
+                maturity = maturity,
                 leechWords = leeches
             )
+        }
+    }
+
+    fun setFsrsRetention(retention: Double) {
+        val clean = retention.coerceIn(0.75, 0.97)
+        _ui.update { it.copy(fsrsRetention = clean) }
+        val c = core ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                c.setSetting("fsrs_retention", String.format(Locale.US, "%.2f", clean))
+            } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        }
+    }
+
+    fun setNewCardsPerDay(count: Int) {
+        val clean = count.coerceIn(5, 100)
+        _ui.update { it.copy(newCardsPerDay = clean) }
+        val c = core ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                c.setSetting("new_cards_per_day", clean.toString())
+            } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        }
+    }
+
+    fun toggleAutoSpeakOnFlip() {
+        val next = !_ui.value.autoSpeakOnFlip
+        _ui.update { it.copy(autoSpeakOnFlip = next) }
+        val c = core ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                c.setSetting("auto_speak_on_flip", if (next) "true" else "false")
+            } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        }
+    }
+
+    fun quickLookupDict(query: String, sourceFilter: Int = 0, limit: Int = 100) {
+        lastQuery = query
+        val c = core ?: return
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(120)
+            try {
+                val res = c.quickLookup(query, sourceFilter, limit, 0)
+                _ui.update {
+                    it.copy(dictEntries = res.entries, dictDeinflections = res.deinflections)
+                }
+            } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        }
+    }
+
+    suspend fun quickLookupInstant(query: String, sourceFilter: Int = 0, limit: Int = 100) =
+        withContext(Dispatchers.IO) {
+            core?.quickLookup(query, sourceFilter, limit, 0)
+        }
+
+    fun recordSearchQuery(query: String) {
+        val c = core ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                c.recordSearchHistory(query)
+                _ui.update { it.copy(searchHistory = c.getSearchHistory(10)) }
+            } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        }
+    }
+
+    fun clearSearchHistory() {
+        val c = core ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                c.clearSearchHistory()
+                _ui.update { it.copy(searchHistory = emptyList()) }
+            } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        }
+    }
+
+    suspend fun lookupKanji(text: String): List<KanjiInfo> = withContext(Dispatchers.IO) {
+        core?.lookupKanjiBreakdown(text) ?: emptyList()
+    }
+
+    suspend fun findKanjiCompounds(ch: String): List<DictEntry> = withContext(Dispatchers.IO) {
+        core?.findKanjiCompounds(ch, 10) ?: emptyList()
+    }
+
+    fun getConjugations(surface: String, reading: String, posTags: String): List<ConjugationRow> =
+        conjugateWord(surface, reading, posTags)
+
+    fun convertRomajiToKana(raw: String): String = romajiToKana(raw)
+
+    suspend fun getUserNote(vocabId: String): String = withContext(Dispatchers.IO) {
+        core?.getUserNote(vocabId).orEmpty()
+    }
+
+    fun setUserNote(vocabId: String, note: String) {
+        val c = core ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try { c.setUserNote(vocabId, note) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        }
+    }
+
+    fun mineDictEntryToSrs(dictId: String, onDone: (VocabEntry?) -> Unit = {}) {
+        val c = core ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            var mined: VocabEntry? = null
+            try {
+                mined = c.mineDictEntryToSrs(dictId)
+                refreshStatsAndSearch(c)
+            } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+            withContext(Dispatchers.Main) { onDone(mined) }
+        }
+    }
+
+    fun syncWithPcLan(params: SyncQrParams) {
+        val c = core ?: return
+        if (_ui.value.lanSyncRunning) return
+        _ui.update {
+            it.copy(
+                lanSyncRunning = true,
+                backupStatus = "Đang đồng bộ mã hóa AES-256-GCM với PC...",
+                backupIsError = false
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val localJson = c.exportBackupJson()
+                val mergedJson = LanSyncClient.syncWithHost(params, localJson)
+                val res = c.importBackupJson(mergedJson)
+                refreshStatsAndSearch(c)
+                try { KotoJpWidget().updateAll(getApplication()) } catch (_: Exception) {}
+                _ui.update {
+                    it.copy(
+                        lanSyncRunning = false,
+                        backupStatus = "Đồng bộ QR thành công! Gộp ${res.cardsUpdated} mục, thêm ${res.logsAdded} lượt ôn.",
+                        backupIsError = false
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update {
+                    it.copy(
+                        lanSyncRunning = false,
+                        backupStatus = e.message ?: "Đồng bộ QR thất bại.",
+                        backupIsError = true
+                    )
+                }
+            }
         }
     }
 

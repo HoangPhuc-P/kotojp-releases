@@ -4,8 +4,8 @@ use crate::japanese::{
     katakana_to_hiragana, normalize_romaji, parse_furigana, strip_vietnamese_diacritics,
 };
 use crate::models::{
-    BackupImportResult, CardState, DailyStat, DashboardStats, LessonSummary, QuizQuestion,
-    ReviewRating, SchedulePreview, SrsCardRecord, VocabEntry,
+    BackupImportResult, CardState, CustomVocabRecord, DailyStat, DashboardStats, LessonSummary,
+    QuizQuestion, ReviewRating, SchedulePreview, SrsCardRecord, UserNoteRecord, VocabEntry,
 };
 use rand::seq::SliceRandom;
 use rand::thread_rng;
@@ -89,6 +89,10 @@ struct BackupPayload {
     review_logs: Vec<BackupReviewLog>,
     #[serde(default)]
     settings: Vec<BackupSetting>,
+    #[serde(default)]
+    custom_vocab: Vec<CustomVocabRecord>,
+    #[serde(default)]
+    user_notes: Vec<UserNoteRecord>,
 }
 
 pub fn now_unix_sec() -> i64 {
@@ -115,7 +119,7 @@ struct UndoEntry {
 const MAX_UNDO_STACK: usize = 50;
 
 pub struct Database {
-    conn: Connection,
+    pub(crate) conn: Connection,
     undo_stack: Vec<UndoEntry>,
 }
 
@@ -220,6 +224,7 @@ impl Database {
             ",
         )?;
 
+        self.init_ext_schema()?;
         self.ensure_srs_columns()?;
         self.ensure_device_id()?;
         Ok(())
@@ -288,9 +293,9 @@ impl Database {
 
         let tx = self.conn.unchecked_transaction()?;
         {
-            // Remove vocab entries no longer present in the canonical dataset
+            // Remove canonical vocab entries (lesson > 0) no longer present, preserving custom mined words (lesson = 0)
             let existing_ids: Vec<String> = {
-                let mut stmt = tx.prepare("SELECT id FROM vocab")?;
+                let mut stmt = tx.prepare("SELECT id FROM vocab WHERE lesson > 0")?;
                 let rows = stmt.query_map([], |r| r.get(0))?;
                 let mut ids = Vec::new();
                 for r in rows {
@@ -697,7 +702,8 @@ impl Database {
     ) -> Result<SchedulePreview, KotoJpError> {
         let card = self.get_or_default_card(vocab_id)?;
         let now = now_sec.unwrap_or_else(now_unix_sec);
-        Ok(fsrs::preview_schedule(&card, now))
+        let retention = self.get_fsrs_retention();
+        Ok(fsrs::preview_schedule_with_retention(&card, now, retention))
     }
 
     pub fn submit_review(
@@ -851,7 +857,8 @@ impl Database {
             updated_at: 0,
             favorite_updated_at: 0,
         });
-        let next = fsrs::schedule_review(&cur, rating, now_s, now_m);
+        let retention = self.get_fsrs_retention();
+        let next = fsrs::schedule_review_with_retention(&cur, rating, now_s, now_m, retention);
         let device_id = self.get_device_id()?;
         let log_id = format!("{}_{}_{:x}", device_id, now_m, rand::random::<u32>());
 
@@ -1047,6 +1054,7 @@ impl Database {
                     SUM(CASE WHEN COALESCE(s.is_favorite, 0) = 1 THEN 1 ELSE 0 END)
              FROM vocab v
              LEFT JOIN srs_cards s ON v.id = s.vocab_id
+             WHERE v.lesson > 0
              GROUP BY v.lesson
              ORDER BY v.lesson ASC",
         )?;
@@ -1092,9 +1100,11 @@ impl Database {
     pub fn get_dashboard_stats(&self, now_sec: Option<i64>) -> Result<DashboardStats, KotoJpError> {
         let now = now_sec.unwrap_or_else(now_unix_sec);
         let total_vocab = self.vocab_count()?;
-        let total_lessons: i32 =
-            self.conn
-                .query_row("SELECT COUNT(DISTINCT lesson) FROM vocab", [], |r| r.get(0))?;
+        let total_lessons: i32 = self.conn.query_row(
+            "SELECT COUNT(DISTINCT lesson) FROM vocab WHERE lesson > 0",
+            [],
+            |r| r.get(0),
+        )?;
 
         // JOIN vocab on every count so orphan srs_cards rows never inflate stats.
         let due_count: i32 = self.conn.query_row(
@@ -1404,12 +1414,15 @@ impl Database {
             }
         }
 
+        let (custom_vocab, user_notes) = self.export_ext_backup_items()?;
         let payload = BackupPayload {
             device_id,
             exported_at,
             cards,
             review_logs,
             settings,
+            custom_vocab,
+            user_notes,
         };
         Ok(serde_json::to_string_pretty(&payload)?)
     }
@@ -1575,16 +1588,18 @@ impl Database {
         }
 
         tx.commit()?;
+        let ext_updated =
+            self.import_ext_backup_items(&payload.custom_vocab, &payload.user_notes)?;
         Ok(BackupImportResult {
             cards_merged: payload.cards.len() as i32,
-            cards_updated,
+            cards_updated: cards_updated + ext_updated,
             logs_added,
             settings_updated,
         })
     }
 }
 
-fn escape_like(input: &str) -> String {
+pub(crate) fn escape_like(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for c in input.chars() {
         if matches!(c, '\\' | '%' | '_') {
@@ -1684,7 +1699,7 @@ fn make_fill_blank_sentence(target: &VocabEntry) -> Option<String> {
     None
 }
 
-fn map_vocab_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VocabEntry> {
+pub(crate) fn map_vocab_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VocabEntry> {
     Ok(VocabEntry {
         id: r.get(0)?,
         lesson: r.get(1)?,
@@ -1712,7 +1727,7 @@ fn map_vocab_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<VocabEntry> {
 }
 
 /// Convert `YYYY-MM-DD` to days since Unix epoch (Howard Hinnant's civil calendar math).
-fn parse_ymd_to_days(ymd: &str) -> Option<i64> {
+pub(crate) fn parse_ymd_to_days(ymd: &str) -> Option<i64> {
     let mut parts = ymd.split('-');
     let y: i64 = parts.next()?.parse().ok()?;
     let m: i64 = parts.next()?.parse().ok()?;

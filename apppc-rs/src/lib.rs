@@ -1,3 +1,4 @@
+pub mod lan_sync;
 pub mod platform_win;
 pub mod updater;
 
@@ -7,6 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub const EMBEDDED_VOCAB: &str = include_str!("../../data/vocab_data.json");
+pub const EMBEDDED_DICT_GZ: &[u8] = include_bytes!("../../data/dict_core.json.gz");
+pub const EMBEDDED_KANJI_GZ: &[u8] = include_bytes!("../../data/kanji_joyo.json.gz");
 
 pub fn init_core(data_dir: &Path) -> Result<Arc<KotoJpCore>, String> {
     let db_path = data_dir.join("kotojp.db");
@@ -23,6 +26,20 @@ pub fn init_core(data_dir: &Path) -> Result<Arc<KotoJpCore>, String> {
             .map_err(|e| format!("Không thể nạp dữ liệu từ vựng: {}", e))?;
         core.set_setting("vocab_dataset_version".into(), expected_ver)
             .map_err(|e| format!("Không thể lưu phiên bản dữ liệu: {}", e))?;
+    }
+
+    let expected_dict_ver = kotojp_core::dict_pack_version();
+    let cur_dict_ver = core.get_setting("dict_pack_version".into()).ok().flatten();
+    if core.dict_count().unwrap_or(0) == 0
+        || core.kanji_count().unwrap_or(0) == 0
+        || cur_dict_ver.as_deref() != Some(&expected_dict_ver)
+    {
+        core.import_dictionary_pack_gzip(EMBEDDED_DICT_GZ.to_vec())
+            .map_err(|e| format!("Không thể nạp từ điển mở rộng: {}", e))?;
+        core.import_kanji_pack_gzip(EMBEDDED_KANJI_GZ.to_vec())
+            .map_err(|e| format!("Không thể nạp dữ liệu Kanji Jōyō: {}", e))?;
+        core.set_setting("dict_pack_version".into(), expected_dict_ver)
+            .map_err(|e| format!("Không thể lưu phiên bản từ điển: {}", e))?;
     }
 
     Ok(Arc::new(core))
@@ -139,10 +156,53 @@ pub fn run_self_test() -> Result<String, String> {
     }
     lines.push("[PASS] Quiz (4 modes) & Backup/Restore (.kotojp) OK".into());
 
-    // 6. Verify KotoUiState + High-Contrast Theme WCAG
+    // 6. Extended dictionary (23k), 2,136 Joyo Kanji, Deinflection, Romaji IME, Sync Crypto & Forecast
+    let dc = core.dict_count().map_err(|e| e.to_string())?;
+    let kc = core.kanji_count().map_err(|e| e.to_string())?;
+    if dc < 10_000 || kc != 2136 {
+        return Err(format!("Expected >=10k dict / 2136 kanji, got {dc} / {kc}"));
+    }
+    let dl = core
+        .quick_lookup("tabenakatta".into(), 0, 10, 0)
+        .map_err(|e| e.to_string())?;
+    if !dl.entries.iter().any(|e| e.kanji == "食べる") {
+        return Err("Deinflection lookup 'tabenakatta' -> 食べる failed".into());
+    }
+    if kotojp_core::romaji_to_kana("senkyo".into()) != "せんきょ" {
+        return Err("Romaji IME check failed".into());
+    }
+    let key_b64 = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY";
+    let enc = kotojp_core::encrypt_sync_payload("{\"ok\":true}".into(), key_b64.into())
+        .map_err(|e| e.to_string())?;
+    let dec = kotojp_core::decrypt_sync_payload(enc, key_b64.into()).map_err(|e| e.to_string())?;
+    if dec != "{\"ok\":true}" {
+        return Err("AES-256-GCM sync round-trip failed".into());
+    }
+    if core
+        .get_review_forecast(14)
+        .map_err(|e| e.to_string())?
+        .len()
+        != 14
+    {
+        return Err("14-day SRS forecast check failed".into());
+    }
+    lines.push(format!(
+        "[PASS] Extended Dict ({dc}), Joyo Kanji ({kc}), Deinflection, IME, Sync Crypto & Forecast OK"
+    ));
+
+    // 7. Verify KotoUiState + High-Contrast Theme WCAG + Unified PNG Icon Asset
     let mut ui = kotojp_ui::KotoUiState::new(core, updater::CURRENT_VERSION.to_string());
     for tab in kotojp_ui::AppTab::ALL {
         ui.active_tab = tab;
+    }
+    use gpui::AssetSource as _;
+    let has_icon = kotojp_ui::KotoAssets
+        .load(kotojp_ui::assets::icons::APP_ICON_PNG)
+        .ok()
+        .flatten()
+        .is_some();
+    if !has_icon {
+        return Err("Missing embedded icons/app-icon.png asset".into());
     }
     let ratio = kotojp_ui::contrast_ratio(
         kotojp_ui::theme::light_hex::TEXT_PRIMARY,
@@ -152,7 +212,7 @@ pub fn run_self_test() -> Result<String, String> {
         return Err(format!("WCAG contrast check failed: {:.2}:1", ratio));
     }
     lines.push(format!(
-        "[PASS] GPUI UI State (5 Tabs) & WCAG AAA Contrast ({:.2}:1) OK",
+        "[PASS] GPUI UI State (5 Tabs), Unified Icon PNG & WCAG AAA Contrast ({:.2}:1) OK",
         ratio
     ));
 

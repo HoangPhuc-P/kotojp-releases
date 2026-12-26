@@ -515,3 +515,145 @@ fn test_v2_to_v3_sqlite_migration_preserves_user_data() {
     let _ = std::fs::remove_file(format!("{}-wal", tmp_path.display()));
     let _ = std::fs::remove_file(format!("{}-shm", tmp_path.display()));
 }
+
+const DICT_GZ: &[u8] = include_bytes!("../../data/dict_core.json.gz");
+const KANJI_GZ: &[u8] = include_bytes!("../../data/kanji_joyo.json.gz");
+
+#[test]
+fn test_romaji_ime_and_deinflection() {
+    use kotojp_core::deinflect::deinflect;
+    use kotojp_core::romaji::romaji_to_hiragana;
+
+    assert_eq!(romaji_to_hiragana("senkyo"), "せんきょ");
+    assert_eq!(romaji_to_hiragana("tabenakatta"), "たべなかった");
+    assert_eq!(romaji_to_hiragana("gakkou"), "がっこう");
+    assert_eq!(romaji_to_hiragana("chotto"), "ちょっと");
+    assert_eq!(romaji_to_hiragana("konnichiwa"), "こんにちわ");
+
+    let d1 = deinflect("食べなかった");
+    assert!(d1.iter().any(|c| c.base_form == "食べる"), "d1={d1:?}");
+    let d2 = deinflect("たべなかった");
+    assert!(d2.iter().any(|c| c.base_form == "たべる"), "d2={d2:?}");
+    let d3 = deinflect("行った");
+    assert!(d3.iter().any(|c| c.base_form == "行く"), "d3={d3:?}");
+    let d4 = deinflect("飲みます");
+    assert!(d4.iter().any(|c| c.base_form == "飲む"), "d4={d4:?}");
+    let d5 = deinflect("よかった");
+    assert!(d5.iter().any(|c| c.base_form == "いい"), "d5={d5:?}");
+}
+
+#[test]
+fn test_conjugation_tables() {
+    use kotojp_core::conjugate::conjugate_word;
+
+    let v1 = conjugate_word("食べる", "たべる", "v1");
+    assert_eq!(v1.len(), 10);
+    assert!(v1.iter().any(|r| r.japanese == "食べます"));
+    assert!(v1.iter().any(|r| r.japanese == "食べない"));
+    assert!(v1.iter().any(|r| r.japanese == "食べて"));
+
+    let v5 = conjugate_word("書く", "かく", "v5k");
+    assert_eq!(v5.len(), 10);
+    assert!(v5.iter().any(|r| r.japanese == "書いて"));
+
+    let adj = conjugate_word("高い", "たかい", "adj-i");
+    assert_eq!(adj.len(), 6);
+    assert!(adj.iter().any(|r| r.japanese == "高くない"));
+}
+
+#[test]
+fn test_sync_crypto_roundtrip_and_tamper_rejection() {
+    use kotojp_core::sync;
+    let key = [42u8; 32];
+    let payload = r#"{"cards":[],"note":"Xin chào 日本語"}"#;
+    let enc = sync::encrypt_sync_payload(payload, &key).expect("encrypt");
+    let dec = sync::decrypt_sync_payload(&enc, &key).expect("decrypt");
+    assert_eq!(dec, payload);
+
+    let mut tampered = enc.clone();
+    let last = tampered.len() - 1;
+    tampered[last] ^= 0xFF;
+    assert!(sync::decrypt_sync_payload(&tampered, &key).is_err());
+
+    let wrong_key = [7u8; 32];
+    assert!(sync::decrypt_sync_payload(&enc, &wrong_key).is_err());
+}
+
+#[test]
+fn test_extended_dict_kanji_mining_notes_and_forecast() {
+    let mut db = Database::open(":memory:").unwrap();
+    db.import_vocab_json(VOCAB_JSON).unwrap();
+    let dc = db.import_dictionary_pack_gzip(DICT_GZ).unwrap();
+    let kc = db.import_kanji_pack_gzip(KANJI_GZ).unwrap();
+    assert!(dc >= 10_000, "expected >= 10k dict entries, got {dc}");
+    assert_eq!(kc, 2136, "expected 2136 Joyo Kanji, got {kc}");
+
+    // Latin deinflection query!
+    let res = db.quick_lookup("tabenakatta", 0, 20, 0).unwrap();
+    assert!(
+        res.entries.iter().any(|e| e.kanji == "食べる"),
+        "expected 食べる for 'tabenakatta', got {:?}",
+        res.entries
+            .iter()
+            .map(|e| &e.kanji)
+            .take(5)
+            .collect::<Vec<_>>()
+    );
+    assert!(!res.deinflections.is_empty());
+
+    // English & Vietnamese search
+    let eng = db.quick_lookup("water", 0, 20, 0).unwrap();
+    assert!(eng.entries.iter().any(|e| e.kanji == "水"));
+    let vi = db.quick_lookup("bau cu", 0, 20, 0).unwrap();
+    assert!(vi.entries.iter().any(|e| e.kanji == "選挙"));
+
+    // Kanji breakdown + compounds
+    let kinfo = db.lookup_kanji_breakdown("選挙").unwrap();
+    assert_eq!(kinfo.len(), 2);
+    assert_eq!(kinfo[0].character, "選");
+    let comps = db.find_kanji_compounds("選", 10).unwrap();
+    assert!(!comps.is_empty());
+
+    // Mine an extended dictionary word into SRS (lesson = 0)
+    let ext_word = db
+        .quick_lookup("猫", 2, 10, 0)
+        .unwrap()
+        .entries
+        .into_iter()
+        .next()
+        .expect("find extended word 猫");
+    let mined = db.mine_dict_entry_to_srs(&ext_word.id).unwrap();
+    assert_eq!(mined.lesson, 0);
+    assert_eq!(db.custom_vocab_count().unwrap(), 1);
+    assert_eq!(db.get_lesson_summaries(None).unwrap().len(), 20);
+
+    // Personal note + search history
+    db.set_user_note(&mined.id, "Mèo kêu meo meo").unwrap();
+    assert_eq!(db.get_user_note(&mined.id).unwrap(), "Mèo kêu meo meo");
+    db.record_search_history("tabenakatta").unwrap();
+    assert_eq!(db.get_search_history(5).unwrap()[0], "tabenakatta");
+
+    // 2-way backup merge preserves custom mined vocab + user notes
+    let backup = db.export_backup_json().unwrap();
+    let mut db2 = Database::open(":memory:").unwrap();
+    db2.import_vocab_json(VOCAB_JSON).unwrap();
+    db2.import_backup_json(&backup).unwrap();
+    assert_eq!(db2.custom_vocab_count().unwrap(), 1);
+    assert_eq!(db2.get_user_note(&mined.id).unwrap(), "Mèo kêu meo meo");
+
+    // Forecast & maturity stats
+    let _ = db
+        .submit_review("vocab_18_01", ReviewRating::Good, 1000, None)
+        .unwrap();
+    let fc = db.get_review_forecast(14).unwrap();
+    assert_eq!(fc.len(), 14);
+    let mat = db.get_card_maturity_stats().unwrap();
+    assert_eq!(
+        mat.new_count + mat.learning_count + mat.young_count + mat.mature_count,
+        808
+    );
+    // Higher retention target yields shorter or equal interval
+    let i85 = fsrs::next_interval_with_retention(10.0, 0.85);
+    let i95 = fsrs::next_interval_with_retention(10.0, 0.95);
+    assert!(i95 <= i85, "expected i95({i95}) <= i85({i85})");
+}

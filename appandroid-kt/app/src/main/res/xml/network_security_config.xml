@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Allow cleartext HTTP exclusively for local Wi-Fi QR LAN sync (payload is AES-256-GCM encrypted).
+         GithubAppUpdater enforces strict HTTPS + Ed25519 signature verification in code. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

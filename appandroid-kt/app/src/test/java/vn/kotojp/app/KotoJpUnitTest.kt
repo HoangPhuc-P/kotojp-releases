@@ -73,12 +73,26 @@ class KotoJpUnitTest {
             "home", "search", "layers", "book", "bar_chart", "speaker", "speaker_slow",
             "star", "star_filled", "shuffle", "sync", "sun", "moon", "check", "flame",
             "chevron_right", "chevron_down", "close", "play", "download", "upload",
-            "sparkles", "target", "undo", "quiz", "app_mark"
+            "sparkles", "target", "undo", "quiz", "app_mark",
+            "qr_code", "keyboard", "history", "plus", "edit", "kanji"
         )
         requiredIcons.forEach { name ->
             val f = File(drawableDir, "ic_ui_$name.xml")
             assertTrue("Missing Android vector icon: ${f.path}", f.isFile && f.length() > 80)
         }
+        val brandBadge = File(drawableDir, "ic_brand_badge.xml")
+        assertTrue("Missing full-color brand badge: ${brandBadge.path}", brandBadge.isFile && brandBadge.length() > 200)
+
+        assertTrue("Missing dict_core.json.gz", File("../../data/dict_core.json.gz").isFile)
+        assertTrue("Missing kanji_joyo.json.gz", File("../../data/kanji_joyo.json.gz").isFile)
+
+        // Private LAN IP validation check for QR Sync
+        assertTrue(vn.kotojp.app.sync.LanSyncClient.isPrivateIpv4("192.168.1.20"))
+        assertTrue(vn.kotojp.app.sync.LanSyncClient.isPrivateIpv4("10.0.0.5"))
+        assertTrue(vn.kotojp.app.sync.LanSyncClient.isPrivateIpv4("172.16.4.2"))
+        assertTrue(!vn.kotojp.app.sync.LanSyncClient.isPrivateIpv4("8.8.8.8"))
+        assertTrue(!vn.kotojp.app.sync.LanSyncClient.isPrivateIpv4("127.0.0.1"))
+        assertTrue(!vn.kotojp.app.sync.LanSyncClient.isPrivateIpv4("169.254.1.1"))
 
         val vocabFile = File("../../data/vocab_data.json")
         assertTrue("Missing shared vocab_data.json at ${vocabFile.absolutePath}", vocabFile.isFile)

@@ -28,6 +28,13 @@ pub mod icons {
     pub const QUIZ: &str = "icons/quiz.svg";
     pub const CHEVRON_DOWN: &str = "icons/chevron-down.svg";
     pub const APP_MARK: &str = "icons/app-mark.svg";
+    pub const APP_ICON_PNG: &str = "icons/app-icon.png";
+    pub const QR_CODE: &str = "icons/qr-code.svg";
+    pub const KEYBOARD: &str = "icons/keyboard.svg";
+    pub const HISTORY: &str = "icons/history.svg";
+    pub const PLUS: &str = "icons/plus.svg";
+    pub const EDIT: &str = "icons/edit.svg";
+    pub const KANJI: &str = "icons/kanji.svg";
 }
 
 // Icons expected by gpui-component TitleBar & Input clear button
@@ -64,6 +71,13 @@ const ASSET_PATHS: &[&str] = &[
     icons::QUIZ,
     icons::CHEVRON_DOWN,
     icons::APP_MARK,
+    icons::APP_ICON_PNG,
+    icons::QR_CODE,
+    icons::KEYBOARD,
+    icons::HISTORY,
+    icons::PLUS,
+    icons::EDIT,
+    icons::KANJI,
     "icons/window-minimize.svg",
     "icons/window-maximize.svg",
     "icons/window-restore.svg",
@@ -112,6 +126,13 @@ impl AssetSource for KotoAssets {
                 Some(include_bytes!("../../shared-design/icons/chevron-down.svg"))
             }
             icons::APP_MARK => Some(include_bytes!("../../shared-design/icons/app-mark.svg")),
+            icons::APP_ICON_PNG => Some(include_bytes!("../../shared-design/icons/app-icon.png")),
+            icons::QR_CODE => Some(include_bytes!("../../shared-design/icons/qr-code.svg")),
+            icons::KEYBOARD => Some(include_bytes!("../../shared-design/icons/keyboard.svg")),
+            icons::HISTORY => Some(include_bytes!("../../shared-design/icons/history.svg")),
+            icons::PLUS => Some(include_bytes!("../../shared-design/icons/plus.svg")),
+            icons::EDIT => Some(include_bytes!("../../shared-design/icons/edit.svg")),
+            icons::KANJI => Some(include_bytes!("../../shared-design/icons/kanji.svg")),
             "icons/window-minimize.svg" => Some(SVG_WINDOW_MINIMIZE),
             "icons/window-maximize.svg" => Some(SVG_WINDOW_MAXIMIZE),
             "icons/window-restore.svg" => Some(SVG_WINDOW_RESTORE),

@@ -11,6 +11,8 @@ use kotojp_ui::{
 use std::sync::Arc;
 
 const VOCAB_JSON: &str = include_str!("../../data/vocab_data.json");
+const DICT_GZ: &[u8] = include_bytes!("../../data/dict_core.json.gz");
+const KANJI_GZ: &[u8] = include_bytes!("../../data/kanji_joyo.json.gz");
 
 fn setup_core() -> Arc<KotoJpCore> {
     let core = Arc::new(KotoJpCore::open(":memory:".into()).expect("open in-memory core"));
@@ -18,6 +20,14 @@ fn setup_core() -> Arc<KotoJpCore> {
         .import_vocab_json(VOCAB_JSON.into())
         .expect("import vocab");
     assert_eq!(count, 807);
+    let dc = core
+        .import_dictionary_pack_gzip(DICT_GZ.to_vec())
+        .expect("import dict");
+    assert!(dc >= 10_000);
+    let kc = core
+        .import_kanji_pack_gzip(KANJI_GZ.to_vec())
+        .expect("import kanji");
+    assert_eq!(kc, 2136);
     core
 }
 
@@ -137,10 +147,10 @@ fn flow_03_spotlight_navigation_and_select(cx: &mut TestAppContext) {
         );
 
         let chosen = v.state.spotlight_results[0].clone();
-        v.state.select_spotlight_vocab(chosen.clone());
+        v.state.select_spotlight_entry(chosen.clone());
         assert!(!v.state.spotlight_open);
         assert_eq!(v.state.active_tab, AppTab::Dictionary);
-        assert_eq!(v.state.selected_vocab.as_ref().unwrap().id, chosen.id);
+        assert_eq!(v.state.selected_dict_entry.as_ref().unwrap().id, chosen.id);
         cx.notify();
     });
     vcx.run_until_parked();
@@ -306,6 +316,98 @@ fn flow_07_all_tabs_theme_toggle_wcag_and_assets(cx: &mut TestAppContext) {
         v.state.toggle_theme();
         assert_eq!(v.state.theme_mode, ThemeMode::Dark);
         let _ = KotoTheme::from_mode(v.state.theme_mode);
+        cx.notify();
+    });
+    vcx.run_until_parked();
+}
+
+#[gpui::test]
+fn flow_08_quick_dictionary_deinflection_and_mine_to_srs(cx: &mut TestAppContext) {
+    let (view, vcx, _) = mount_app(cx, setup_core());
+    view.update(vcx, |v, cx| {
+        v.state.open_quick_lookup(Some("tabenakatta".into()));
+        assert!(v.state.spotlight_open);
+        assert!(
+            v.state
+                .spotlight_results
+                .iter()
+                .any(|e| e.kanji == "食べる"),
+            "deinflection should surface 食べる"
+        );
+        assert!(!v.state.spotlight_deinflections.is_empty());
+
+        let ext = v
+            .state
+            .core
+            .quick_lookup("猫".into(), 2, 10, 0)
+            .unwrap()
+            .entries
+            .into_iter()
+            .next()
+            .expect("find extended word 猫");
+        assert!(v.state.mine_entry_to_srs(&ext.id));
+        assert_eq!(v.state.custom_vocab_count, 1);
+
+        v.state.save_selected_user_note("Ghi chú test".into());
+        cx.notify();
+    });
+    vcx.run_until_parked();
+}
+
+#[gpui::test]
+fn flow_09_typing_mode_romaji_ime_and_fsrs_forecast(cx: &mut TestAppContext) {
+    let (view, vcx, mock) = mount_app(cx, setup_core());
+    view.update(vcx, |v, cx| {
+        v.state.active_tab = AppTab::Practice;
+        v.state.practice_mode = PracticeSubMode::Typing;
+        let card = v.state.fc_queue[0].clone();
+        v.state.update_typing_input(card.romaji.clone());
+        assert!(!v.state.typing_input_kana.is_empty());
+        v.state.submit_typing_answer(v.platform.as_ref());
+        assert!(v.state.typing_submitted);
+        assert!(!mock.spoken_calls().is_empty());
+        assert_eq!(v.state.forecast_14d.len(), 14);
+        assert!(
+            v.state.maturity.new_count
+                + v.state.maturity.learning_count
+                + v.state.maturity.young_count
+                + v.state.maturity.mature_count
+                >= 807
+        );
+        v.state.set_fsrs_retention(0.95);
+        assert!((v.state.fsrs_retention - 0.95).abs() < 0.001);
+        cx.notify();
+    });
+    vcx.run_until_parked();
+}
+
+#[gpui::test]
+fn flow_10_unified_brand_png_and_lan_sync_events(cx: &mut TestAppContext) {
+    let (view, vcx, _) = mount_app(cx, setup_core());
+    let assets = KotoAssets;
+    let png = assets
+        .load("icons/app-icon.png")
+        .unwrap()
+        .expect("app-icon.png must be embedded");
+    assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+
+    view.update(vcx, |v, cx| {
+        v.state.apply_platform_event(PlatformEvent::LanSyncStarted(
+            kotojp_ui::platform::LanSyncSessionInfo {
+                qr_modules: vec![true, false, false, true],
+                qr_size: 2,
+                ips: vec!["192.168.1.10".into()],
+                port: 54321,
+                pin: "123456".into(),
+                key_b64: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY".into(),
+                expires_at_sec: 9999999999,
+            },
+        ));
+        assert!(v.state.lan_sync_session.is_some());
+        v.state
+            .apply_platform_event(PlatformEvent::LanSyncCompleted("OK".into()));
+        assert!(v.state.lan_sync_session.is_none());
+        assert!(!v.state.lan_sync_is_error);
         cx.notify();
     });
     vcx.run_until_parked();

@@ -57,10 +57,17 @@ import vn.kotojp.app.KotoJpViewModel
 import vn.kotojp.app.R
 import vn.kotojp.app.UiState
 import vn.kotojp.app.ui.components.Heatmap30Days
+import vn.kotojp.app.ui.components.QrScannerSheet
 import vn.kotojp.app.ui.theme.LocalKotoColors
 import vn.kotojp.app.ui.theme.kotoCardBorder
 import vn.kotojp.app.update.ApkInstaller
 import vn.kotojp.app.update.UpdateUiState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
+import uniffi.kotojp_core.DailyStat
+import uniffi.kotojp_core.MaturityStats
 import java.util.Locale
 
 private val STATS_GOAL_OPTIONS = listOf(10, 20, 30)
@@ -76,6 +83,7 @@ fun StatsScreen(
 ) {
     var pendingInstallResume by remember { mutableStateOf(false) }
     var showInstallPermDialog by remember { mutableStateOf(false) }
+    var showQrScanner by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
     val scope = rememberCoroutineScope()
@@ -146,7 +154,7 @@ fun StatsScreen(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Sole 30-day Heatmap location (matches PC!)
+        // 1. Sole 30-day Heatmap location + 14-day Forecast + Maturity (matches PC!)
         state.stats?.let { st ->
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -156,6 +164,32 @@ fun StatsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Biểu đồ chuyên cần 30 ngày", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Heatmap30Days(st.heatmap30d)
+                }
+            }
+        }
+
+        if (state.forecast14d.isNotEmpty()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = kotoCardBorder(),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Dự báo ôn tập 14 ngày tới", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Forecast14DaysChart(state.forecast14d)
+                }
+            }
+        }
+
+        state.maturity?.let { mat ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = kotoCardBorder(),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Độ chín thẻ học", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    MaturityBar(mat)
                 }
             }
         }
@@ -179,6 +213,27 @@ fun StatsScreen(
                     }
                 }
                 HorizontalDivider()
+                Text("Tỉ lệ ghi nhớ mục tiêu (FSRS)", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0.85 to "85% · Nhẹ", 0.90 to "90% · Chuẩn", 0.95 to "95% · Chặt").forEach { (r, lbl) ->
+                        FilterChip(
+                            selected = kotlin.math.abs(state.fsrsRetention - r) < 0.01,
+                            onClick = { vm.setFsrsRetention(r) },
+                            label = { Text(lbl, maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+                Text("Số thẻ mới mỗi phiên", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(10, 20, 30).forEach { n ->
+                        FilterChip(
+                            selected = state.newCardsPerDay == n,
+                            onClick = { vm.setNewCardsPerDay(n) },
+                            label = { Text("$n thẻ mới", maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+                HorizontalDivider()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -186,6 +241,14 @@ fun StatsScreen(
                 ) {
                     Text("Hiển thị phiên âm chữ cái (Romaji)", fontWeight = FontWeight.Medium, fontSize = 14.sp)
                     Switch(checked = state.showRomaji, onCheckedChange = { vm.toggleShowRomaji() })
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Tự phát âm khi lật thẻ", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Switch(checked = state.autoSpeakOnFlip, onCheckedChange = { vm.toggleAutoSpeakOnFlip() })
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -288,10 +351,20 @@ fun StatsScreen(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Sao lưu & Khôi phục", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text(
-                    "Lưu tiến độ học tập ra tệp riêng để cất giữ hoặc chuyển sang điện thoại, máy tính khác.",
+                    "Đồng bộ nhanh 2 chiều với KotoJP trên PC bằng mã QR qua Wi-Fi nội bộ (mã hóa AES-256-GCM) hoặc xuất/khôi phục tệp riêng.",
                     fontSize = 12.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Button(
+                    onClick = { showQrScanner = true },
+                    enabled = !state.lanSyncRunning,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(painterResource(R.drawable.ic_ui_qr_code), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (state.lanSyncRunning) "Đang đồng bộ với PC..." else "Quét QR đồng bộ PC", fontWeight = FontWeight.Bold)
+                }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { exportBackupLauncher.launch("kotojp_backup.kotojp") },
@@ -463,6 +536,13 @@ fun StatsScreen(
         }
     }
 
+    if (showQrScanner) {
+        QrScannerSheet(
+            onParamsReady = { params -> vm.syncWithPcLan(params) },
+            onDismiss = { showQrScanner = false }
+        )
+    }
+
     if (showInstallPermDialog) {
         AlertDialog(
             onDismissRequest = {
@@ -490,5 +570,102 @@ fun StatsScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun Forecast14DaysChart(days: List<DailyStat>) {
+    val maxCount = (days.maxOfOrNull { it.count } ?: 1).coerceAtLeast(1)
+    val total = days.sumOf { it.count }
+    val kotoColors = LocalKotoColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(90.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            days.forEachIndexed { idx, d ->
+                val h = if (d.count == 0) 4.dp else ((d.count.toFloat() / maxCount) * 68f).coerceAtLeast(8f).dp
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(h)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(
+                                when {
+                                    d.count == 0 -> MaterialTheme.colorScheme.surfaceVariant
+                                    idx == 0 -> MaterialTheme.colorScheme.secondary
+                                    else -> MaterialTheme.colorScheme.primary
+                                }
+                            )
+                    )
+                    Text(
+                        text = if (idx == 0) "Nay" else d.date.takeLast(2),
+                        fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        Text(
+            "Tổng $total thẻ dự kiến ôn trong ${days.size} ngày tới",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (days.isNotEmpty() && days.first().count > 0) {
+            Text(
+                "Hôm nay đến hạn: ${days.first().count} thẻ",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = kotoColors.accentText
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MaturityBar(m: MaturityStats) {
+    val total = (m.newCount + m.learningCount + m.youngCount + m.matureCount).coerceAtLeast(1).toFloat()
+    val kotoColors = LocalKotoColors.current
+    val items = listOf(
+        Triple("Mới", m.newCount, kotoColors.borderStrong),
+        Triple("Đang học", m.learningCount, kotoColors.hardColor),
+        Triple("Đang ôn", m.youngCount, MaterialTheme.colorScheme.primary),
+        Triple("Thành thạo", m.matureCount, kotoColors.goodColor)
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(12.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            items.forEach { (_, count, col) ->
+                if (count > 0) {
+                    Box(
+                        modifier = Modifier
+                            .weight(count.toFloat() / total)
+                            .height(12.dp)
+                            .background(col)
+                    )
+                }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items.forEach { (lbl, count, col) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(modifier = Modifier.size(9.dp).clip(RoundedCornerShape(999.dp)).background(col))
+                    Text("$lbl: $count", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }

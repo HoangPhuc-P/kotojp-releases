@@ -4,7 +4,7 @@
 
 # KotoJP
 
-**Offline-First JLPT N3 Vocabulary Studio — Shared Rust Core · GPUI 0.3 Desktop · Jetpack Compose Android**
+**Offline-First JLPT N3 Studio + 23,000-Word Dictionary & 2,136 Jōyō Kanji — Shared Rust Core · GPUI 0.3 Desktop · Jetpack Compose Android**
 
 [![CI](https://github.com/HoangPhuc-P/kotojp-releases/actions/workflows/ci.yml/badge.svg)](https://github.com/HoangPhuc-P/kotojp-releases/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/HoangPhuc-P/kotojp-releases?label=release&color=4F46E5)](https://github.com/HoangPhuc-P/kotojp-releases/releases/latest)
@@ -46,18 +46,17 @@ Every tagged release is built in GitHub Actions and publishes Ed25519-signed `ma
 
 ---
 
-## Highlights (v3.1.0)
+## Highlights (v4.0.0)
 
-**KotoJP** is a minimal, distraction-free Japanese vocabulary app built around one shared Rust engine (`kotojp-core`) and unified **Zen-Clean** native interfaces on Windows PC and Android:
+**KotoJP** is a minimal, distraction-free Japanese vocabulary and dictionary studio built around one shared Rust engine (`kotojp-core`) and unified **Zen-Clean** native interfaces on Windows PC and Android:
 
-- **807 Pure JLPT N3 Words Across 20 Sequential Lessons (`Bài 1 → Bài 20`):** Single canonical dataset (`data/vocab_data.json`) shared by both PC and Android with 100% Japanese/Romaji/Vietnamese examples and memory tips, zero duplicate entries, and instant relevance-ranked search across Kanji, Hiragana/Katakana, Romaji (with macron folding), Han-Viet, accent-stripped Vietnamese (NFC & NFD), and example sentences.
-- **Smart Spaced Repetition + Undo:** Full 19-weight FSRS v5 scheduling under the hood (`New`, `Learning`, `Review`, `Relearning`), pre-flip answer hiding, **Hoàn tác (Undo)** for accidental ratings, accurate unlimited calendar streak (O(N) pure-Rust calculation), 30-day activity heatmap, and leech practice (`lapses ≥ 3`).
-- **4-Mode Quiz Linked to Progress:** `Chọn nghĩa`, `Chọn cách đọc`, `Nghe hiểu` (auto-play audio), and `Điền vào câu` (smart stem blanking, zero answer leaks). Every quiz answer directly updates your daily goal, streak, heatmap, and review schedule.
-- **Instant Offline Audio:** Windows uses a warm persistent Japanese SAPI worker (base64 UTF-8 over stdin, zero shell injection risk, `<20ms` repeat latency) and displays a friendly dismissible notice when no Japanese voice pack is installed instead of misreading with an English voice. Android uses native `TextToSpeech` (`Locale.JAPANESE`).
-- **Unified Brand & Icon System:** All **26** UI vector icons plus Windows `icon.ico` and Android launcher mipmaps are generated from a single script (`shared-design/generate_icons.py`). Transparent `app-mark.svg` and native Win32 `WM_SETICON` keep the Torii + Sakura Coral emblem crisp across Windows titlebar/taskbar, Android top bar, Glance Widget, and notifications.
-- **Consumer-Friendly Vietnamese UI:** Plain learner-oriented copy on every screen (no internal technical jargon), PC keyboard shortcuts tucked into hover tooltips, and a single unified Romaji visibility toggle in **Thống kê → Cài đặt học tập**.
-- **Portable Cross-Device Backup & Restore:** Export and safely merge study progress between PC and Android inside a SQLite transaction, including per-card `favorite_updated_at` timestamps so both favorites and unfavorites stay in sync.
-- **1-Click Signed Auto-Update:** Built-in updater downloads, verifies, and installs new releases on both Windows and Android while preserving all study data.
+- **23,000-Word Offline Dictionary + 2,136 Jōyō Kanji + 807 Curated N3 Words (`20` lessons):** Combines the canonical JLPT N3 deck (`data/vocab_data.json`, 100% examples & notes) with `data/dict_core.json.gz` (1.23 MB: JMdict Common N5–N1, 17,182 Kanjium pitch accents, 577 Gairaigo loanword origins) and `data/kanji_joyo.json.gz` (91 KB: 2,136 Jōyō Kanji with 1,900 Hán Việt readings, On/Kun, radicals, strokes, and JLPT levels).
+- **Latin-Alphabet Lookup, Recursive Deinflection & 10-Form Conjugation:** Instant search by Kanji, Hiragana/Katakana, Romaji (macron-folded), accent-stripped Vietnamese (NFC/NFD), English, Hán Việt, and Gairaigo origins. Includes recursive verb/adjective deinflection (e.g. `tabenakatta` → `食べる`), visual Pitch Accent contours, Kanji breakdown with compound jump, search history, and 10-form conjugation tables with per-row TTS.
+- **Quick Dictionary 2.0 (PC & Android):** 2-pane live dictionary modal on Windows (`Ctrl+K` in-app + zero-polling Win32 global hotkey `Ctrl+Shift+J` reading short clipboard text). Android supports system text selection (`ACTION_PROCESS_TEXT` **"Tra KotoJP"**), `ACTION_SEND`, and a TopAppBar Quick Search button.
+- **1-Tap Offline QR Code LAN Sync (2-Way, AES-256-GCM):** PC hosts an ephemeral Tokio HTTP endpoint (`3-min` timeout, QR matrix + 6-digit PIN) and Android scans offline via CameraX + ZXing (RFC1918 private-IP allowlist + manual IP/PIN fallback). Syncs FSRS cards, review logs, favorites, settings, mined words, and personal notes in `<1s` with zero cloud or account — `.kotojp` file backup/restore remains available as a fallback.
+- **Active Learning Studio & SRS Analytics:** Full 19-weight FSRS v5 scheduling (`New`, `Learning`, `Review`, `Relearning`), configurable target retention (`85% / 90% / 95%`), new cards/day cap, auto-speak on flip, **Hoàn tác (Undo)**, **Active Recall Typing Mode (`Gõ đáp án`)** with live Romaji→Hiragana IME, 4-mode Quiz linked to daily goal/streak, Mine-to-SRS (`Từ của tôi`, `lesson = 0`), QR-synced personal notes, 14-day SRS Review Forecast, Card Maturity stacked bar, and 30-day activity heatmap.
+- **Unified Full-Color Brand Icon & 32 Vector Icons:** Pixel-consistent Torii + Sakura Coral emblem (`1.35x` optical zoom matching Android Adaptive Icon crop) rendered natively via `gpui::img` in PC TitleBar, bound on Windows taskbar/class icons (`SetCurrentProcessExplicitAppUserModelID`, `EnumThreadWindows`, `WM_SETICON`, `SetClassLongPtrW`), and mirrored via `ic_brand_badge.xml` on Android TopAppBar. All **32** UI icons are generated from `shared-design/generate_icons.py`.
+- **Instant Offline Audio & 1-Click Signed Auto-Update:** Windows uses a warm persistent Japanese SAPI worker (`<20ms` repeat latency, base64 UTF-8 over stdin, friendly missing-voice notice); Android uses native `TextToSpeech` (`Locale.JAPANESE`). Built-in Ed25519-verified auto-updater safely installs new releases while preserving all study data.
 
 ---
 
@@ -66,38 +65,41 @@ Every tagged release is built in GitHub Actions and publishes Ed25519-signed `ma
 | Tab | Focus |
 | :--- | :--- |
 | **1. Hôm nay** | Single Hero card with daily goal progress & 1 primary CTA, 3 clean KPI cards (`Chuỗi học`, `Đã thuộc`, `Độ ghi nhớ`), optional Leech nudge, and 3 smart suggested lessons |
-| **2. Tra cứu** | Full 807-word searchable list with lesson/status filters, result count & reset, aligned Furigana, `Nghe` / `Nghe chậm` audio, Favorites, Mastered, and in-app Spotlight (`Ctrl+K` on PC) |
-| **3. Luyện tập** | **Thẻ ghi nhớ** (hide ratings until flip, **Hoàn tác**, Shuffle, lesson filter, session summary) & **Trắc nghiệm** (4 modes linked to daily goal & streak, hover shortcut tooltips on PC) |
-| **4. Khóa học** | 20 sequential pure-N3 lesson cards (`Bài 1 → Bài 20`) with progress bars, `%` mastered, direct word browsing, and `Ôn thẻ (X)` / `Ôn lại bài` actions |
-| **5. Thống kê** | Sole 30-day activity heatmap, clickable Leech words, Study Settings (`Mục tiêu ngày`, `Romaji`, Android `Nhắc ôn hàng ngày`), Backup & Restore, and 1-click Auto-Update |
+| **2. Tra cứu** | 23,000-word offline dictionary + 807 N3 words + 2,136 Jōyō Kanji; Latin/Romaji/VI/EN/Gairaigo search, deinflection, Pitch Accent contour, Kanji breakdown + compound jump, 10-form Conjugation, search history, `+ Thêm vào SRS`, and **Quick Dictionary 2.0** (`Ctrl+K` / `Ctrl+Shift+J` on PC, `Tra KotoJP` on Android) |
+| **3. Luyện tập** | **Thẻ ghi nhớ** (hide ratings until flip, **Hoàn tác**, Shuffle, personal notes, auto-speak), **Trắc nghiệm** (4 modes linked to daily goal & streak), & **Gõ đáp án** (Active Recall Typing with live Romaji→Hiragana IME) |
+| **4. Khóa học** | 20 sequential pure-N3 lessons (`Bài 1 → Bài 20`) + **Từ của tôi** (`lesson = 0` mined entries) with progress bars, `%` mastered, direct word browsing, and `Ôn thẻ (X)` / `Ôn lại bài` actions |
+| **5. Thống kê** | 30-day activity heatmap, 14-day SRS Review Forecast, Card Maturity bar, clickable Leech words, Study Settings (`Mục tiêu ngày`, `Độ ghi nhớ mục tiêu`, `Thẻ mới/ngày`, `Romaji`, `Tự đọc khi lật`, Android `Nhắc ôn`), **1-Tap QR Code LAN Sync**, Backup & Restore, and 1-click Auto-Update |
 
 ---
 
 ## Architecture
 
 ```text
-+-------------------------------------------------------------------+
-|               shared-design/ & data/vocab_data.json               |
-|    WCAG AA+/AAA tokens.json · 26 icons · 807-word single source   |
-+---------------------------------+---------------------------------+
-                                  |
-         +------------------------+------------------------+
-         v                                                 v
-+------------------------+                       +------------------------+
-|   apppc-rs/ (PC)       |                       | appandroid-kt/ (Phone) |
-|   GPUI 0.3 + Direct3D11|                       | Kotlin + Compose M3    |
-|   kotojp-ui (Rust)     |                       | Glance Widget + Worker |
-|   Warm SAPI TTS Worker |                       | Android TTS + SAF      |
-+-----------+------------+                       +-----------+------------+
-            | Direct Rust crate                              | UniFFI + JNA (.so)
-            +------------------------+-----------------------+
-                                     v
-                        +-------------------------+
-                        |     kotojp-core/        |
-                        |  SQLite FTS5 · FSRS v5  |
-                        |  Undo · Quiz · Furigana |
-                        |  Safe Backup Merge      |
-                        +-------------------------+
++------------------------------------------------------------------------+
+|          shared-design/ & data/{vocab,dict_core,kanji_joyo}            |
+|  WCAG AA+/AAA tokens.json · 32 icons + app-icon.png · 23k dict + 2,136 |
++-----------------------------------+------------------------------------+
+                                    |
+          +-------------------------+-------------------------+
+          v                                                   v
++-------------------------+                         +-------------------------+
+|   apppc-rs/ (PC)        |                         | appandroid-kt/ (Phone)  |
+|   GPUI 0.3 + Direct3D11 |                         | Kotlin + Compose M3     |
+|   kotojp-ui (Rust)      |                         | QuickLookupActivity     |
+|   Ctrl+Shift+J Hotkey   |                         | CameraX + ZXing QR Sync |
+|   QR LAN Sync Host      |                         | Glance Widget + Worker  |
+|   Warm SAPI TTS Worker  |                         | Android TTS + SAF       |
++------------+------------+                         +------------+------------+
+             | Direct Rust crate                                 | UniFFI + JNA (.so)
+             +-------------------------+-------------------------+
+                                       v
+                         +---------------------------+
+                         |       kotojp-core/        |
+                         |  SQLite FTS5 · FSRS v5    |
+                         |  Romaji IME · Deinflect   |
+                         |  Conjugate · AES-256-GCM  |
+                         |  Undo · Quiz · Forecast   |
+                         +---------------------------+
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for detailed module documentation.
@@ -109,12 +111,14 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for detailed module documentati
 | Path | Description |
 | :--- | :--- |
 | `data/vocab_data.json` | Canonical 807-word, 20-lesson pure JLPT N3 dataset (shared by PC & Android, 100% examples & notes) |
-| `kotojp-core/` | Shared Rust library (`db`, `fsrs`, `japanese`, `models`, `error`, `uniffi-bindgen`) |
-| `kotojp-ui/` | Pure Rust **GPUI 0.3** (`gpui-component`) Zen-Clean desktop UI & headless `#[gpui::test]` E2E flows |
-| `apppc-rs/` | Native Windows Desktop host (`KotoJP.exe`, Direct3D 11, Win32 `WM_SETICON`, warm SAPI TTS, signed updater) |
-| `appandroid-kt/` | Native Android app (`vn.kotojp.app`, Jetpack Compose M3, Glance Widget, WorkManager, UniFFI `.so`) |
-| `shared-design/` | Design tokens (`tokens.json`), `app-icon.svg`, 26 SVG icons, and `generate_icons.py` |
-| `scripts/` | Version sync, Windows ZIP packager, Ed25519 manifest signer, and keystore/signing helpers |
+| `data/dict_core.json.gz` | 23,000-entry N5–N1 offline dictionary (1.23 MB: JMdict Common, 17,182 pitch accents, 577 Gairaigo origins) |
+| `data/kanji_joyo.json.gz` | 2,136 Jōyō Kanji offline pack (91 KB: Hán Việt, On/Kun, radicals, strokes, JLPT levels) |
+| `kotojp-core/` | Shared Rust library (`db`, `db_ext`, `fsrs`, `japanese`, `romaji`, `deinflect`, `conjugate`, `sync`, `models`, `error`, `uniffi-bindgen`) |
+| `kotojp-ui/` | Pure Rust **GPUI 0.3** (`gpui-component`) Zen-Clean desktop UI, 2-pane Quick Dictionary, QR renderer & headless `#[gpui::test]` E2E flows |
+| `apppc-rs/` | Native Windows Desktop host (`KotoJP.exe`, Direct3D 11, Win32 AppUserModelID/`WM_SETICON`, `Ctrl+Shift+J` hotkey, LAN QR sync host, warm SAPI TTS, signed updater) |
+| `appandroid-kt/` | Native Android app (`vn.kotojp.app`, Jetpack Compose M3, `QuickLookupActivity`, CameraX/ZXing QR scanner, Glance Widget, WorkManager, UniFFI `.so`) |
+| `shared-design/` | Design tokens (`tokens.json`), `app-icon.svg`, `icons/app-icon.png`, 32 SVG UI icons, and `generate_icons.py` |
+| `scripts/` | Dictionary pack builder (`build-dictionary-pack.py`), version sync, Windows ZIP packager, Ed25519 manifest signer, and signing helpers |
 | `docs/` | Technical architecture, signing guide, and Vietnamese user guide |
 | `release.config.json` | Single source of truth for GitHub repo, version, Android `versionCode`, and Ed25519 public key |
 

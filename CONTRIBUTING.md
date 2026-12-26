@@ -31,9 +31,10 @@ cargo test --workspace
 ./gradlew testDebugUnitTest lintDebug
 ```
 
-### Design Tokens & Icons (`shared-design/`)
-- Update `shared-design/tokens.json` or `shared-design/icons/` first rather than hardcoding colors or icons in platform code.
-- Re-run `python shared-design/generate_icons.py` to synchronize generated assets across PC (`apppc-rs/icons/`) and Android (`appandroid-kt/app/src/main/res/`).
+### Design Tokens, Icons & Dictionary Packs (`shared-design/`, `data/`)
+- Update `shared-design/tokens.json`, `shared-design/app-icon.svg`, or `shared-design/icons/` first rather than hardcoding colors or icons in platform code.
+- Re-run `python shared-design/generate_icons.py` (works with pure Python stdlib even without Pillow) to synchronize all **32** UI icons, `shared-design/icons/app-icon.png`, Windows `apppc-rs/icons/icon.ico`, and Android mipmaps/drawables.
+- Re-run `python scripts/build-dictionary-pack.py --verify` after any changes to `data/dict_core.json.gz` or `data/kanji_joyo.json.gz`.
 
 ---
 

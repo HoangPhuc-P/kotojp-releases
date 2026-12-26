@@ -1,6 +1,6 @@
 [package]
 name = "kotojp-desktop"
-version = "3.1.0"
+version = "4.0.0"
 description = "KotoJP Desktop - Offline Japanese Learning Studio (GPUI 0.3 + Rust Core)"
 authors = ["KotoJP Contributors"]
 edition = "2024"
@@ -21,7 +21,9 @@ kotojp-core = { path = "../kotojp-core" }
 kotojp-ui = { path = "../kotojp-ui" }
 async-channel = "2"
 rfd = "0.15"
-tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "net", "io-util", "time", "macros"] }
+qrcode = { version = "0.14", default-features = false }
+rand = "0.8"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
 futures-util = "0.3"
 sha2 = "0.10"

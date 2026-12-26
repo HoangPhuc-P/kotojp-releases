@@ -31,13 +31,13 @@ copies or substantial portions of the Software.
 def default_version() -> str:
     cfg = REPO_ROOT / "release.config.json"
     if cfg.is_file():
-        return str(json.loads(cfg.read_text(encoding="utf-8")).get("version", "3.1.0"))
-    return "3.1.0"
+        return str(json.loads(cfg.read_text(encoding="utf-8")).get("version", "4.0.0"))
+    return "4.0.0"
 
 
 def build_quick_guide(version: str) -> str:
     return f"""============================================================
-  KotoJP v{version} - Ung dung hoc tu vung JLPT N3 Offline
+  KotoJP v{version} - Tu dien & Hoc tu vung JLPT N3 Offline
 ============================================================
 
 1. CACH MO UNG DUNG (PORTABLE - KHONG CAN CAI DAT)
@@ -46,21 +46,23 @@ def build_quick_guide(version: str) -> str:
    - Nen giu nguyen thu muc KotoJP de du lieu hoc tap duoc luu gon
      trong thu muc "kotojp_data" ben canh KotoJP.exe.
 
-2. 5 MAN HINH HOC TAP TOI GIAN
+2. 5 MAN HINH HOC TAP TOI GIAN (OFFLINE 100%)
    - Hom nay:  Muc tieu ngay, chuoi ngay hoc, bai hoc de xuat va nut On ngay.
-   - Tra cuu:  Tim nhanh 807 tu vung N3 (20 bai) theo Kanji, Kana, Romaji,
-               Han Viet hoac nghia tieng Viet khong dau. Nhan Ctrl+K de tra nhanh.
-   - Luyen tap: The ghi nho thong minh (Hoan tac, Space lat, 1-4 cham diem) va
-                Trac nghiem 4 che do (Chon nghia, Cach doc, Nghe hieu, Dien cau)
-                tinh thang vao muc tieu ngay va chuoi hoc.
-   - Khoa hoc: Quan ly tien do 20 bai tu vung N3 va on lai bat cu bai nao.
-   - Thong ke: Bieu do 30 ngay, Tu hay quen, Cai dat muc tieu ngay / Romaji,
-               Sao luu & Khoi phuc tien do va Cap nhat ung dung.
+   - Tra cuu:  23.000 tu N5-N1 + 807 tu N3 + 2.136 Kanji Joyo. Tim bang
+               Kanji, Kana, Romaji, Han Viet, tieng Viet khong dau, tieng Anh,
+               Gairaigo; tu tach the, Pitch Accent, chia 10 the, + Them vao SRS.
+               Phim tat: Ctrl+K (trong app) hoac Ctrl+Shift+J (toan he thong).
+   - Luyen tap: The ghi nho thong minh (Hoan tac, ghi chu ca nhan, tu doc),
+                Trac nghiem 4 che do, va Go dap an (live Romaji -> Hiragana).
+   - Khoa hoc: Quan ly 20 bai tu vung N3 va bo "Tu cua toi" tu tu dien.
+   - Thong ke: Bieu do 30 ngay, Du bao 14 ngay, Do chin the, Tu hay quen,
+               Cai dat do ghi nho muc tieu (85%/90%/95%), Dong bo nhanh QR Code,
+               Sao luu / Khoi phuc tep (.kotojp) va Cap nhat ung dung.
 
-3. DU LIEU & SAO LUU
-   - Toan bo tien do duoc luu offline ngay ben canh ung dung.
-   - Vao tab Thong ke -> "Sao luu" de luu tien do an toan,
-     va "Khoi phuc" de nap lai tren may tinh hoac dien thoai khac.
+3. DONG BO NHANH WI-FI (QR CODE) & SAO LUU
+   - Tai tab Thong ke -> "Dong bo nhanh (QR Code)" -> Tao ma QR tren PC,
+     sau do mo KotoJP Android -> "Quet QR dong bo PC" (ma hoa AES-256-GCM).
+   - Van co the dung "Sao luu" / "Khoi phuc" tep .kotojp de chuyen du lieu.
 
 4. CAP NHAT PHIEN BAN MOI
    - Tai tab Thong ke -> bam "Kiem tra cap nhat". Ung dung tu tai,
@@ -84,7 +86,7 @@ def package_windows_zip(*, exe_path: Path, out_zip: Path, version: str) -> list[
     notices_src = REPO_ROOT / "THIRD_PARTY_NOTICES.md"
 
     added: list[str] = []
-    fixed_time = (2026, 12, 25, 0, 0, 0)
+    fixed_time = (2026, 12, 26, 0, 0, 0)
 
     def write_bytes(zf: zipfile.ZipFile, arcname: str, data: bytes, external_attr: int = 0o644 << 16) -> None:
         zi = zipfile.ZipInfo(filename=arcname, date_time=fixed_time)

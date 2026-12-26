@@ -764,6 +764,52 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -793,11 +839,25 @@ internal interface UniffiLib : Library {
     ): Byte
     fun uniffi_kotojp_core_fn_method_kotojpcore_clear_review_undo(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_kotojp_core_fn_method_kotojpcore_clear_search_history(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_kotojp_core_fn_method_kotojpcore_custom_vocab_count(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    fun uniffi_kotojp_core_fn_method_kotojpcore_dict_count(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
     fun uniffi_kotojp_core_fn_method_kotojpcore_export_backup_json(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_method_kotojpcore_find_kanji_compounds(`ptr`: Pointer,`kanjiCh`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_method_kotojpcore_generate_quiz(`ptr`: Pointer,`lessonFilter`: Int,`mode`: RustBuffer.ByValue,`count`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_method_kotojpcore_get_card_maturity_stats(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_method_kotojpcore_get_custom_vocab_cards(`ptr`: Pointer,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_method_kotojpcore_get_dashboard_stats(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_method_kotojpcore_get_dict_entry_by_id(`ptr`: Pointer,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_method_kotojpcore_get_due_cards(`ptr`: Pointer,`lessonFilter`: Int,`newLimit`: Int,`totalLimit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -807,19 +867,41 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_method_kotojpcore_get_lesson_summaries(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_method_kotojpcore_get_review_forecast(`ptr`: Pointer,`days`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_method_kotojpcore_get_search_history(`ptr`: Pointer,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_method_kotojpcore_get_setting(`ptr`: Pointer,`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_method_kotojpcore_get_user_note(`ptr`: Pointer,`vocabId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_method_kotojpcore_import_backup_json(`ptr`: Pointer,`jsonStr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_method_kotojpcore_import_dictionary_pack_gzip(`ptr`: Pointer,`gzBytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    fun uniffi_kotojp_core_fn_method_kotojpcore_import_kanji_pack_gzip(`ptr`: Pointer,`gzBytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
     fun uniffi_kotojp_core_fn_method_kotojpcore_import_legacy_progress_json(`ptr`: Pointer,`jsonStr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     fun uniffi_kotojp_core_fn_method_kotojpcore_import_vocab_json(`ptr`: Pointer,`jsonStr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
+    fun uniffi_kotojp_core_fn_method_kotojpcore_kanji_count(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    fun uniffi_kotojp_core_fn_method_kotojpcore_lookup_kanji_breakdown(`ptr`: Pointer,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_method_kotojpcore_mine_dict_entry_to_srs(`ptr`: Pointer,`dictId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_method_kotojpcore_preview_card_schedule(`ptr`: Pointer,`vocabId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_method_kotojpcore_quick_lookup(`ptr`: Pointer,`query`: RustBuffer.ByValue,`sourceFilter`: Int,`limit`: Int,`offset`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_method_kotojpcore_record_search_history(`ptr`: Pointer,`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_kotojp_core_fn_method_kotojpcore_search_vocab(`ptr`: Pointer,`query`: RustBuffer.ByValue,`lessonFilter`: Int,`statusFilter`: Int,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_method_kotojpcore_set_setting(`ptr`: Pointer,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_kotojp_core_fn_method_kotojpcore_set_user_note(`ptr`: Pointer,`vocabId`: RustBuffer.ByValue,`note`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_kotojp_core_fn_method_kotojpcore_submit_quiz_answer(`ptr`: Pointer,`vocabId`: RustBuffer.ByValue,`isCorrect`: Byte,`durationMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -833,7 +915,17 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_method_kotojpcore_vocab_count(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
+    fun uniffi_kotojp_core_fn_func_conjugate_word(`surface`: RustBuffer.ByValue,`reading`: RustBuffer.ByValue,`posTags`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_func_decrypt_sync_payload(`blob`: RustBuffer.ByValue,`keyB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_func_dict_pack_version(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_func_encrypt_sync_payload(`json`: RustBuffer.ByValue,`keyB64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_func_parse_furigana(`surface`: RustBuffer.ByValue,`reading`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_kotojp_core_fn_func_romaji_to_kana(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_kotojp_core_fn_func_vocab_dataset_version(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -949,7 +1041,17 @@ internal interface UniffiLib : Library {
     ): Unit
     fun ffi_kotojp_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_kotojp_core_checksum_func_conjugate_word(
+    ): Short
+    fun uniffi_kotojp_core_checksum_func_decrypt_sync_payload(
+    ): Short
+    fun uniffi_kotojp_core_checksum_func_dict_pack_version(
+    ): Short
+    fun uniffi_kotojp_core_checksum_func_encrypt_sync_payload(
+    ): Short
     fun uniffi_kotojp_core_checksum_func_parse_furigana(
+    ): Short
+    fun uniffi_kotojp_core_checksum_func_romaji_to_kana(
     ): Short
     fun uniffi_kotojp_core_checksum_func_vocab_dataset_version(
     ): Short
@@ -957,11 +1059,25 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_clear_review_undo(
     ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_clear_search_history(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_custom_vocab_count(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_dict_count(
+    ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_export_backup_json(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_find_kanji_compounds(
     ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_generate_quiz(
     ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_get_card_maturity_stats(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_get_custom_vocab_cards(
+    ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_get_dashboard_stats(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_get_dict_entry_by_id(
     ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_get_due_cards(
     ): Short
@@ -971,19 +1087,41 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_get_lesson_summaries(
     ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_get_review_forecast(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_get_search_history(
+    ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_get_setting(
     ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_get_user_note(
+    ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_import_backup_json(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_import_dictionary_pack_gzip(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_import_kanji_pack_gzip(
     ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_import_legacy_progress_json(
     ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_import_vocab_json(
     ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_kanji_count(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_lookup_kanji_breakdown(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_mine_dict_entry_to_srs(
+    ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_preview_card_schedule(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_quick_lookup(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_record_search_history(
     ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_search_vocab(
     ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_set_setting(
+    ): Short
+    fun uniffi_kotojp_core_checksum_method_kotojpcore_set_user_note(
     ): Short
     fun uniffi_kotojp_core_checksum_method_kotojpcore_submit_quiz_answer(
     ): Short
@@ -1016,7 +1154,22 @@ private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
 
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: UniffiLib) {
+    if (lib.uniffi_kotojp_core_checksum_func_conjugate_word() != 35305.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_func_decrypt_sync_payload() != 9636.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_func_dict_pack_version() != 19921.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_func_encrypt_sync_payload() != 53664.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_kotojp_core_checksum_func_parse_furigana() != 5666.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_func_romaji_to_kana() != 48097.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_kotojp_core_checksum_func_vocab_dataset_version() != 24286.toShort()) {
@@ -1028,13 +1181,34 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_clear_review_undo() != 628.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_clear_search_history() != 24959.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_custom_vocab_count() != 59110.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_dict_count() != 40946.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_export_backup_json() != 44433.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_find_kanji_compounds() != 9007.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_generate_quiz() != 54116.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_get_card_maturity_stats() != 37838.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_get_custom_vocab_cards() != 40370.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_get_dashboard_stats() != 3236.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_get_dict_entry_by_id() != 40570.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_get_due_cards() != 60709.toShort()) {
@@ -1049,10 +1223,25 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_get_lesson_summaries() != 8484.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_get_review_forecast() != 37328.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_get_search_history() != 48334.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_get_setting() != 50589.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_get_user_note() != 1903.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_import_backup_json() != 2892.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_import_dictionary_pack_gzip() != 9968.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_import_kanji_pack_gzip() != 14641.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_import_legacy_progress_json() != 53288.toShort()) {
@@ -1061,13 +1250,31 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_import_vocab_json() != 62834.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_kanji_count() != 42644.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_lookup_kanji_breakdown() != 26164.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_mine_dict_entry_to_srs() != 9825.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_preview_card_schedule() != 64029.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_quick_lookup() != 52419.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_record_search_history() != 9338.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_search_vocab() != 40971.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_set_setting() != 51480.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_set_user_note() != 22464.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_kotojp_core_checksum_method_kotojpcore_submit_quiz_answer() != 9621.toShort()) {
@@ -1287,6 +1494,25 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     }
 }
 
+/**
+ * @suppress
+ */
+public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
+    override fun read(buf: ByteBuffer): ByteArray {
+        val len = buf.getInt()
+        val byteArr = ByteArray(len)
+        buf.get(byteArr)
+        return byteArr
+    }
+    override fun allocationSize(value: ByteArray): ULong {
+        return 4UL + value.size.toULong()
+    }
+    override fun write(value: ByteArray, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        buf.put(value)
+    }
+}
+
 
 // This template implements a class for working with a Rust struct via a Pointer/Arc<T>
 // to the live Rust struct on the other side of the FFI.
@@ -1455,11 +1681,25 @@ public interface KotoJpCoreInterface {
     
     fun `clearReviewUndo`()
     
+    fun `clearSearchHistory`()
+    
+    fun `customVocabCount`(): kotlin.Int
+    
+    fun `dictCount`(): kotlin.Int
+    
     fun `exportBackupJson`(): kotlin.String
+    
+    fun `findKanjiCompounds`(`kanjiCh`: kotlin.String, `limit`: kotlin.Int): List<DictEntry>
     
     fun `generateQuiz`(`lessonFilter`: kotlin.Int, `mode`: kotlin.String, `count`: kotlin.Int): List<QuizQuestion>
     
+    fun `getCardMaturityStats`(): MaturityStats
+    
+    fun `getCustomVocabCards`(`limit`: kotlin.Int): List<VocabEntry>
+    
     fun `getDashboardStats`(): DashboardStats
+    
+    fun `getDictEntryById`(`id`: kotlin.String): DictEntry?
     
     fun `getDueCards`(`lessonFilter`: kotlin.Int, `newLimit`: kotlin.Int, `totalLimit`: kotlin.Int): List<VocabEntry>
     
@@ -1469,19 +1709,41 @@ public interface KotoJpCoreInterface {
     
     fun `getLessonSummaries`(): List<LessonSummary>
     
+    fun `getReviewForecast`(`days`: kotlin.Int): List<DailyStat>
+    
+    fun `getSearchHistory`(`limit`: kotlin.Int): List<kotlin.String>
+    
     fun `getSetting`(`key`: kotlin.String): kotlin.String?
     
+    fun `getUserNote`(`vocabId`: kotlin.String): kotlin.String
+    
     fun `importBackupJson`(`jsonStr`: kotlin.String): BackupImportResult
+    
+    fun `importDictionaryPackGzip`(`gzBytes`: kotlin.ByteArray): kotlin.Int
+    
+    fun `importKanjiPackGzip`(`gzBytes`: kotlin.ByteArray): kotlin.Int
     
     fun `importLegacyProgressJson`(`jsonStr`: kotlin.String): kotlin.Int
     
     fun `importVocabJson`(`jsonStr`: kotlin.String): kotlin.Int
     
+    fun `kanjiCount`(): kotlin.Int
+    
+    fun `lookupKanjiBreakdown`(`text`: kotlin.String): List<KanjiInfo>
+    
+    fun `mineDictEntryToSrs`(`dictId`: kotlin.String): VocabEntry
+    
     fun `previewCardSchedule`(`vocabId`: kotlin.String): SchedulePreview
+    
+    fun `quickLookup`(`query`: kotlin.String, `sourceFilter`: kotlin.Int, `limit`: kotlin.Int, `offset`: kotlin.Int): QuickLookupResult
+    
+    fun `recordSearchHistory`(`query`: kotlin.String)
     
     fun `searchVocab`(`query`: kotlin.String, `lessonFilter`: kotlin.Int, `statusFilter`: kotlin.Int, `limit`: kotlin.Int): List<VocabEntry>
     
     fun `setSetting`(`key`: kotlin.String, `value`: kotlin.String)
+    
+    fun `setUserNote`(`vocabId`: kotlin.String, `note`: kotlin.String)
     
     fun `submitQuizAnswer`(`vocabId`: kotlin.String, `isCorrect`: kotlin.Boolean, `durationMs`: kotlin.Long): SrsCardRecord
     
@@ -1604,12 +1866,63 @@ open class KotoJpCore: Disposable, AutoCloseable, KotoJpCoreInterface {
     
 
     
+    @Throws(KotoJpException::class)override fun `clearSearchHistory`()
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_clear_search_history(
+        it, _status)
+}
+    }
+    
+    
+
+    
+    @Throws(KotoJpException::class)override fun `customVocabCount`(): kotlin.Int {
+            return FfiConverterInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_custom_vocab_count(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(KotoJpException::class)override fun `dictCount`(): kotlin.Int {
+            return FfiConverterInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_dict_count(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(KotoJpException::class)override fun `exportBackupJson`(): kotlin.String {
             return FfiConverterString.lift(
     callWithPointer {
     uniffiRustCallWithError(KotoJpException) { _status ->
     UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_export_backup_json(
         it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(KotoJpException::class)override fun `findKanjiCompounds`(`kanjiCh`: kotlin.String, `limit`: kotlin.Int): List<DictEntry> {
+            return FfiConverterSequenceTypeDictEntry.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_find_kanji_compounds(
+        it, FfiConverterString.lower(`kanjiCh`),FfiConverterInt.lower(`limit`),_status)
 }
     }
     )
@@ -1630,12 +1943,51 @@ open class KotoJpCore: Disposable, AutoCloseable, KotoJpCoreInterface {
     
 
     
+    @Throws(KotoJpException::class)override fun `getCardMaturityStats`(): MaturityStats {
+            return FfiConverterTypeMaturityStats.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_get_card_maturity_stats(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(KotoJpException::class)override fun `getCustomVocabCards`(`limit`: kotlin.Int): List<VocabEntry> {
+            return FfiConverterSequenceTypeVocabEntry.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_get_custom_vocab_cards(
+        it, FfiConverterInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(KotoJpException::class)override fun `getDashboardStats`(): DashboardStats {
             return FfiConverterTypeDashboardStats.lift(
     callWithPointer {
     uniffiRustCallWithError(KotoJpException) { _status ->
     UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_get_dashboard_stats(
         it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(KotoJpException::class)override fun `getDictEntryById`(`id`: kotlin.String): DictEntry? {
+            return FfiConverterOptionalTypeDictEntry.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_get_dict_entry_by_id(
+        it, FfiConverterString.lower(`id`),_status)
 }
     }
     )
@@ -1695,6 +2047,32 @@ open class KotoJpCore: Disposable, AutoCloseable, KotoJpCoreInterface {
     
 
     
+    @Throws(KotoJpException::class)override fun `getReviewForecast`(`days`: kotlin.Int): List<DailyStat> {
+            return FfiConverterSequenceTypeDailyStat.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_get_review_forecast(
+        it, FfiConverterInt.lower(`days`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(KotoJpException::class)override fun `getSearchHistory`(`limit`: kotlin.Int): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_get_search_history(
+        it, FfiConverterInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(KotoJpException::class)override fun `getSetting`(`key`: kotlin.String): kotlin.String? {
             return FfiConverterOptionalString.lift(
     callWithPointer {
@@ -1708,12 +2086,51 @@ open class KotoJpCore: Disposable, AutoCloseable, KotoJpCoreInterface {
     
 
     
+    @Throws(KotoJpException::class)override fun `getUserNote`(`vocabId`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_get_user_note(
+        it, FfiConverterString.lower(`vocabId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(KotoJpException::class)override fun `importBackupJson`(`jsonStr`: kotlin.String): BackupImportResult {
             return FfiConverterTypeBackupImportResult.lift(
     callWithPointer {
     uniffiRustCallWithError(KotoJpException) { _status ->
     UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_import_backup_json(
         it, FfiConverterString.lower(`jsonStr`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(KotoJpException::class)override fun `importDictionaryPackGzip`(`gzBytes`: kotlin.ByteArray): kotlin.Int {
+            return FfiConverterInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_import_dictionary_pack_gzip(
+        it, FfiConverterByteArray.lower(`gzBytes`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(KotoJpException::class)override fun `importKanjiPackGzip`(`gzBytes`: kotlin.ByteArray): kotlin.Int {
+            return FfiConverterInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_import_kanji_pack_gzip(
+        it, FfiConverterByteArray.lower(`gzBytes`),_status)
 }
     }
     )
@@ -1747,6 +2164,45 @@ open class KotoJpCore: Disposable, AutoCloseable, KotoJpCoreInterface {
     
 
     
+    @Throws(KotoJpException::class)override fun `kanjiCount`(): kotlin.Int {
+            return FfiConverterInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_kanji_count(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(KotoJpException::class)override fun `lookupKanjiBreakdown`(`text`: kotlin.String): List<KanjiInfo> {
+            return FfiConverterSequenceTypeKanjiInfo.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_lookup_kanji_breakdown(
+        it, FfiConverterString.lower(`text`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(KotoJpException::class)override fun `mineDictEntryToSrs`(`dictId`: kotlin.String): VocabEntry {
+            return FfiConverterTypeVocabEntry.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_mine_dict_entry_to_srs(
+        it, FfiConverterString.lower(`dictId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(KotoJpException::class)override fun `previewCardSchedule`(`vocabId`: kotlin.String): SchedulePreview {
             return FfiConverterTypeSchedulePreview.lift(
     callWithPointer {
@@ -1757,6 +2213,31 @@ open class KotoJpCore: Disposable, AutoCloseable, KotoJpCoreInterface {
     }
     )
     }
+    
+
+    
+    @Throws(KotoJpException::class)override fun `quickLookup`(`query`: kotlin.String, `sourceFilter`: kotlin.Int, `limit`: kotlin.Int, `offset`: kotlin.Int): QuickLookupResult {
+            return FfiConverterTypeQuickLookupResult.lift(
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_quick_lookup(
+        it, FfiConverterString.lower(`query`),FfiConverterInt.lower(`sourceFilter`),FfiConverterInt.lower(`limit`),FfiConverterInt.lower(`offset`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(KotoJpException::class)override fun `recordSearchHistory`(`query`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_record_search_history(
+        it, FfiConverterString.lower(`query`),_status)
+}
+    }
+    
     
 
     
@@ -1779,6 +2260,18 @@ open class KotoJpCore: Disposable, AutoCloseable, KotoJpCoreInterface {
     uniffiRustCallWithError(KotoJpException) { _status ->
     UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_set_setting(
         it, FfiConverterString.lower(`key`),FfiConverterString.lower(`value`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(KotoJpException::class)override fun `setUserNote`(`vocabId`: kotlin.String, `note`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_method_kotojpcore_set_user_note(
+        it, FfiConverterString.lower(`vocabId`),FfiConverterString.lower(`note`),_status)
 }
     }
     
@@ -1952,6 +2445,122 @@ public object FfiConverterTypeBackupImportResult: FfiConverterRustBuffer<BackupI
 
 
 
+data class ConjugationRow (
+    var `formName`: kotlin.String, 
+    var `japanese`: kotlin.String, 
+    var `reading`: kotlin.String, 
+    var `romaji`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeConjugationRow: FfiConverterRustBuffer<ConjugationRow> {
+    override fun read(buf: ByteBuffer): ConjugationRow {
+        return ConjugationRow(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ConjugationRow) = (
+            FfiConverterString.allocationSize(value.`formName`) +
+            FfiConverterString.allocationSize(value.`japanese`) +
+            FfiConverterString.allocationSize(value.`reading`) +
+            FfiConverterString.allocationSize(value.`romaji`)
+    )
+
+    override fun write(value: ConjugationRow, buf: ByteBuffer) {
+            FfiConverterString.write(value.`formName`, buf)
+            FfiConverterString.write(value.`japanese`, buf)
+            FfiConverterString.write(value.`reading`, buf)
+            FfiConverterString.write(value.`romaji`, buf)
+    }
+}
+
+
+
+data class CustomVocabRecord (
+    var `id`: kotlin.String, 
+    var `kanji`: kotlin.String, 
+    var `hiragana`: kotlin.String, 
+    var `romaji`: kotlin.String, 
+    var `hanviet`: kotlin.String, 
+    var `meaning`: kotlin.String, 
+    var `wordType`: kotlin.String, 
+    var `level`: kotlin.String, 
+    var `exampleJp`: kotlin.String, 
+    var `exampleVi`: kotlin.String, 
+    var `note`: kotlin.String, 
+    var `updatedAt`: kotlin.Long, 
+    var `deleted`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCustomVocabRecord: FfiConverterRustBuffer<CustomVocabRecord> {
+    override fun read(buf: ByteBuffer): CustomVocabRecord {
+        return CustomVocabRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CustomVocabRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`kanji`) +
+            FfiConverterString.allocationSize(value.`hiragana`) +
+            FfiConverterString.allocationSize(value.`romaji`) +
+            FfiConverterString.allocationSize(value.`hanviet`) +
+            FfiConverterString.allocationSize(value.`meaning`) +
+            FfiConverterString.allocationSize(value.`wordType`) +
+            FfiConverterString.allocationSize(value.`level`) +
+            FfiConverterString.allocationSize(value.`exampleJp`) +
+            FfiConverterString.allocationSize(value.`exampleVi`) +
+            FfiConverterString.allocationSize(value.`note`) +
+            FfiConverterLong.allocationSize(value.`updatedAt`) +
+            FfiConverterBoolean.allocationSize(value.`deleted`)
+    )
+
+    override fun write(value: CustomVocabRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`kanji`, buf)
+            FfiConverterString.write(value.`hiragana`, buf)
+            FfiConverterString.write(value.`romaji`, buf)
+            FfiConverterString.write(value.`hanviet`, buf)
+            FfiConverterString.write(value.`meaning`, buf)
+            FfiConverterString.write(value.`wordType`, buf)
+            FfiConverterString.write(value.`level`, buf)
+            FfiConverterString.write(value.`exampleJp`, buf)
+            FfiConverterString.write(value.`exampleVi`, buf)
+            FfiConverterString.write(value.`note`, buf)
+            FfiConverterLong.write(value.`updatedAt`, buf)
+            FfiConverterBoolean.write(value.`deleted`, buf)
+    }
+}
+
+
+
 data class DailyStat (
     var `date`: kotlin.String, 
     var `count`: kotlin.Int
@@ -2052,6 +2661,198 @@ public object FfiConverterTypeDashboardStats: FfiConverterRustBuffer<DashboardSt
 
 
 
+data class DeinflectionMatch (
+    var `surface`: kotlin.String, 
+    var `baseForm`: kotlin.String, 
+    var `reason`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDeinflectionMatch: FfiConverterRustBuffer<DeinflectionMatch> {
+    override fun read(buf: ByteBuffer): DeinflectionMatch {
+        return DeinflectionMatch(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DeinflectionMatch) = (
+            FfiConverterString.allocationSize(value.`surface`) +
+            FfiConverterString.allocationSize(value.`baseForm`) +
+            FfiConverterString.allocationSize(value.`reason`)
+    )
+
+    override fun write(value: DeinflectionMatch, buf: ByteBuffer) {
+            FfiConverterString.write(value.`surface`, buf)
+            FfiConverterString.write(value.`baseForm`, buf)
+            FfiConverterString.write(value.`reason`, buf)
+    }
+}
+
+
+
+data class DictEntry (
+    var `id`: kotlin.String, 
+    var `kanji`: kotlin.String, 
+    var `hiragana`: kotlin.String, 
+    var `romaji`: kotlin.String, 
+    var `hanviet`: kotlin.String, 
+    var `meaningVi`: kotlin.String, 
+    var `meaningEn`: kotlin.String, 
+    var `wordType`: kotlin.String, 
+    var `posTags`: kotlin.String, 
+    var `level`: kotlin.String, 
+    var `pitchAccent`: kotlin.Int, 
+    var `gairaigoOrigin`: kotlin.String, 
+    var `exampleJp`: kotlin.String, 
+    var `exampleVi`: kotlin.String, 
+    var `vocabId`: kotlin.String?, 
+    var `isInSrs`: kotlin.Boolean, 
+    var `freqRank`: kotlin.Int
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDictEntry: FfiConverterRustBuffer<DictEntry> {
+    override fun read(buf: ByteBuffer): DictEntry {
+        return DictEntry(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DictEntry) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`kanji`) +
+            FfiConverterString.allocationSize(value.`hiragana`) +
+            FfiConverterString.allocationSize(value.`romaji`) +
+            FfiConverterString.allocationSize(value.`hanviet`) +
+            FfiConverterString.allocationSize(value.`meaningVi`) +
+            FfiConverterString.allocationSize(value.`meaningEn`) +
+            FfiConverterString.allocationSize(value.`wordType`) +
+            FfiConverterString.allocationSize(value.`posTags`) +
+            FfiConverterString.allocationSize(value.`level`) +
+            FfiConverterInt.allocationSize(value.`pitchAccent`) +
+            FfiConverterString.allocationSize(value.`gairaigoOrigin`) +
+            FfiConverterString.allocationSize(value.`exampleJp`) +
+            FfiConverterString.allocationSize(value.`exampleVi`) +
+            FfiConverterOptionalString.allocationSize(value.`vocabId`) +
+            FfiConverterBoolean.allocationSize(value.`isInSrs`) +
+            FfiConverterInt.allocationSize(value.`freqRank`)
+    )
+
+    override fun write(value: DictEntry, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`kanji`, buf)
+            FfiConverterString.write(value.`hiragana`, buf)
+            FfiConverterString.write(value.`romaji`, buf)
+            FfiConverterString.write(value.`hanviet`, buf)
+            FfiConverterString.write(value.`meaningVi`, buf)
+            FfiConverterString.write(value.`meaningEn`, buf)
+            FfiConverterString.write(value.`wordType`, buf)
+            FfiConverterString.write(value.`posTags`, buf)
+            FfiConverterString.write(value.`level`, buf)
+            FfiConverterInt.write(value.`pitchAccent`, buf)
+            FfiConverterString.write(value.`gairaigoOrigin`, buf)
+            FfiConverterString.write(value.`exampleJp`, buf)
+            FfiConverterString.write(value.`exampleVi`, buf)
+            FfiConverterOptionalString.write(value.`vocabId`, buf)
+            FfiConverterBoolean.write(value.`isInSrs`, buf)
+            FfiConverterInt.write(value.`freqRank`, buf)
+    }
+}
+
+
+
+data class KanjiInfo (
+    var `character`: kotlin.String, 
+    var `hanviet`: kotlin.String, 
+    var `onReadings`: kotlin.String, 
+    var `kunReadings`: kotlin.String, 
+    var `meaningVi`: kotlin.String, 
+    var `meaningEn`: kotlin.String, 
+    var `radical`: kotlin.String, 
+    var `strokeCount`: kotlin.Int, 
+    var `jlpt`: kotlin.String, 
+    var `grade`: kotlin.Int
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeKanjiInfo: FfiConverterRustBuffer<KanjiInfo> {
+    override fun read(buf: ByteBuffer): KanjiInfo {
+        return KanjiInfo(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: KanjiInfo) = (
+            FfiConverterString.allocationSize(value.`character`) +
+            FfiConverterString.allocationSize(value.`hanviet`) +
+            FfiConverterString.allocationSize(value.`onReadings`) +
+            FfiConverterString.allocationSize(value.`kunReadings`) +
+            FfiConverterString.allocationSize(value.`meaningVi`) +
+            FfiConverterString.allocationSize(value.`meaningEn`) +
+            FfiConverterString.allocationSize(value.`radical`) +
+            FfiConverterInt.allocationSize(value.`strokeCount`) +
+            FfiConverterString.allocationSize(value.`jlpt`) +
+            FfiConverterInt.allocationSize(value.`grade`)
+    )
+
+    override fun write(value: KanjiInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`character`, buf)
+            FfiConverterString.write(value.`hanviet`, buf)
+            FfiConverterString.write(value.`onReadings`, buf)
+            FfiConverterString.write(value.`kunReadings`, buf)
+            FfiConverterString.write(value.`meaningVi`, buf)
+            FfiConverterString.write(value.`meaningEn`, buf)
+            FfiConverterString.write(value.`radical`, buf)
+            FfiConverterInt.write(value.`strokeCount`, buf)
+            FfiConverterString.write(value.`jlpt`, buf)
+            FfiConverterInt.write(value.`grade`, buf)
+    }
+}
+
+
+
 data class LessonSummary (
     var `lesson`: kotlin.Int, 
     var `title`: kotlin.String, 
@@ -2095,6 +2896,82 @@ public object FfiConverterTypeLessonSummary: FfiConverterRustBuffer<LessonSummar
             FfiConverterInt.write(value.`mastered`, buf)
             FfiConverterInt.write(value.`due`, buf)
             FfiConverterInt.write(value.`favorites`, buf)
+    }
+}
+
+
+
+data class MaturityStats (
+    var `newCount`: kotlin.Int, 
+    var `learningCount`: kotlin.Int, 
+    var `youngCount`: kotlin.Int, 
+    var `matureCount`: kotlin.Int
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMaturityStats: FfiConverterRustBuffer<MaturityStats> {
+    override fun read(buf: ByteBuffer): MaturityStats {
+        return MaturityStats(
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MaturityStats) = (
+            FfiConverterInt.allocationSize(value.`newCount`) +
+            FfiConverterInt.allocationSize(value.`learningCount`) +
+            FfiConverterInt.allocationSize(value.`youngCount`) +
+            FfiConverterInt.allocationSize(value.`matureCount`)
+    )
+
+    override fun write(value: MaturityStats, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`newCount`, buf)
+            FfiConverterInt.write(value.`learningCount`, buf)
+            FfiConverterInt.write(value.`youngCount`, buf)
+            FfiConverterInt.write(value.`matureCount`, buf)
+    }
+}
+
+
+
+data class QuickLookupResult (
+    var `query`: kotlin.String, 
+    var `deinflections`: List<DeinflectionMatch>, 
+    var `entries`: List<DictEntry>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeQuickLookupResult: FfiConverterRustBuffer<QuickLookupResult> {
+    override fun read(buf: ByteBuffer): QuickLookupResult {
+        return QuickLookupResult(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeDeinflectionMatch.read(buf),
+            FfiConverterSequenceTypeDictEntry.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: QuickLookupResult) = (
+            FfiConverterString.allocationSize(value.`query`) +
+            FfiConverterSequenceTypeDeinflectionMatch.allocationSize(value.`deinflections`) +
+            FfiConverterSequenceTypeDictEntry.allocationSize(value.`entries`)
+    )
+
+    override fun write(value: QuickLookupResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`query`, buf)
+            FfiConverterSequenceTypeDeinflectionMatch.write(value.`deinflections`, buf)
+            FfiConverterSequenceTypeDictEntry.write(value.`entries`, buf)
     }
 }
 
@@ -2319,6 +3196,42 @@ public object FfiConverterTypeSrsCardRecord: FfiConverterRustBuffer<SrsCardRecor
             FfiConverterBoolean.write(value.`isMastered`, buf)
             FfiConverterLong.write(value.`updatedAt`, buf)
             FfiConverterLong.write(value.`favoriteUpdatedAt`, buf)
+    }
+}
+
+
+
+data class UserNoteRecord (
+    var `vocabId`: kotlin.String, 
+    var `note`: kotlin.String, 
+    var `updatedAt`: kotlin.Long
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUserNoteRecord: FfiConverterRustBuffer<UserNoteRecord> {
+    override fun read(buf: ByteBuffer): UserNoteRecord {
+        return UserNoteRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: UserNoteRecord) = (
+            FfiConverterString.allocationSize(value.`vocabId`) +
+            FfiConverterString.allocationSize(value.`note`) +
+            FfiConverterLong.allocationSize(value.`updatedAt`)
+    )
+
+    override fun write(value: UserNoteRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`vocabId`, buf)
+            FfiConverterString.write(value.`note`, buf)
+            FfiConverterLong.write(value.`updatedAt`, buf)
     }
 }
 
@@ -2658,6 +3571,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeDictEntry: FfiConverterRustBuffer<DictEntry?> {
+    override fun read(buf: ByteBuffer): DictEntry? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeDictEntry.read(buf)
+    }
+
+    override fun allocationSize(value: DictEntry?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeDictEntry.allocationSize(value)
+        }
+    }
+
+    override fun write(value: DictEntry?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeDictEntry.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -2686,6 +3631,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeConjugationRow: FfiConverterRustBuffer<List<ConjugationRow>> {
+    override fun read(buf: ByteBuffer): List<ConjugationRow> {
+        val len = buf.getInt()
+        return List<ConjugationRow>(len) {
+            FfiConverterTypeConjugationRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ConjugationRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeConjugationRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ConjugationRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeConjugationRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeDailyStat: FfiConverterRustBuffer<List<DailyStat>> {
     override fun read(buf: ByteBuffer): List<DailyStat> {
         val len = buf.getInt()
@@ -2704,6 +3677,90 @@ public object FfiConverterSequenceTypeDailyStat: FfiConverterRustBuffer<List<Dai
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeDailyStat.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDeinflectionMatch: FfiConverterRustBuffer<List<DeinflectionMatch>> {
+    override fun read(buf: ByteBuffer): List<DeinflectionMatch> {
+        val len = buf.getInt()
+        return List<DeinflectionMatch>(len) {
+            FfiConverterTypeDeinflectionMatch.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DeinflectionMatch>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDeinflectionMatch.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DeinflectionMatch>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDeinflectionMatch.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDictEntry: FfiConverterRustBuffer<List<DictEntry>> {
+    override fun read(buf: ByteBuffer): List<DictEntry> {
+        val len = buf.getInt()
+        return List<DictEntry>(len) {
+            FfiConverterTypeDictEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DictEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDictEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DictEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDictEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeKanjiInfo: FfiConverterRustBuffer<List<KanjiInfo>> {
+    override fun read(buf: ByteBuffer): List<KanjiInfo> {
+        val len = buf.getInt()
+        return List<KanjiInfo>(len) {
+            FfiConverterTypeKanjiInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<KanjiInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeKanjiInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<KanjiInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeKanjiInfo.write(it, buf)
         }
     }
 }
@@ -2818,11 +3875,58 @@ public object FfiConverterSequenceTypeVocabEntry: FfiConverterRustBuffer<List<Vo
             FfiConverterTypeVocabEntry.write(it, buf)
         }
     }
-} fun `parseFurigana`(`surface`: kotlin.String, `reading`: kotlin.String): List<RubySegment> {
+} fun `conjugateWord`(`surface`: kotlin.String, `reading`: kotlin.String, `posTags`: kotlin.String): List<ConjugationRow> {
+            return FfiConverterSequenceTypeConjugationRow.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_func_conjugate_word(
+        FfiConverterString.lower(`surface`),FfiConverterString.lower(`reading`),FfiConverterString.lower(`posTags`),_status)
+}
+    )
+    }
+    
+
+    @Throws(KotoJpException::class) fun `decryptSyncPayload`(`blob`: kotlin.ByteArray, `keyB64`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_func_decrypt_sync_payload(
+        FfiConverterByteArray.lower(`blob`),FfiConverterString.lower(`keyB64`),_status)
+}
+    )
+    }
+    
+ fun `dictPackVersion`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_func_dict_pack_version(
+        _status)
+}
+    )
+    }
+    
+
+    @Throws(KotoJpException::class) fun `encryptSyncPayload`(`json`: kotlin.String, `keyB64`: kotlin.String): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(KotoJpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_func_encrypt_sync_payload(
+        FfiConverterString.lower(`json`),FfiConverterString.lower(`keyB64`),_status)
+}
+    )
+    }
+    
+ fun `parseFurigana`(`surface`: kotlin.String, `reading`: kotlin.String): List<RubySegment> {
             return FfiConverterSequenceTypeRubySegment.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_kotojp_core_fn_func_parse_furigana(
         FfiConverterString.lower(`surface`),FfiConverterString.lower(`reading`),_status)
+}
+    )
+    }
+    
+ fun `romajiToKana`(`input`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_kotojp_core_fn_func_romaji_to_kana(
+        FfiConverterString.lower(`input`),_status)
 }
     )
     }

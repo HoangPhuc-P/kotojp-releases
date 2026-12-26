@@ -23,9 +23,15 @@ pub fn retrievability(elapsed_days: f64, stability: f64) -> f64 {
 }
 
 /// Convert stability S to next interval in days for target retention.
-pub fn next_interval(stability: f64) -> i32 {
-    let raw = (stability / FSRS_FACTOR) * (REQUEST_RETENTION.powf(1.0 / FSRS_DECAY) - 1.0);
+pub fn next_interval_with_retention(stability: f64, request_retention: f64) -> i32 {
+    let ret = request_retention.clamp(0.75, 0.97);
+    let raw = (stability / FSRS_FACTOR) * (ret.powf(1.0 / FSRS_DECAY) - 1.0);
     (raw.round() as i32).clamp(1, MAX_INTERVAL_DAYS)
+}
+
+/// Convert stability S to next interval in days for default 0.90 target retention.
+pub fn next_interval(stability: f64) -> i32 {
+    next_interval_with_retention(stability, REQUEST_RETENTION)
 }
 
 fn init_stability(rating: ReviewRating) -> f64 {
@@ -82,12 +88,13 @@ fn forget_stability(d: f64, s: f64, r: f64) -> f64 {
 }
 
 /// Apply one FSRS v5 review at `now_sec` (Unix seconds) / `now_ms` (Unix ms)
-/// and return the updated `SrsCardRecord`.
-pub fn schedule_review(
+/// with the requested retention target (default 0.90).
+pub fn schedule_review_with_retention(
     card: &SrsCardRecord,
     rating: ReviewRating,
     now_sec: i64,
     now_ms: i64,
+    request_retention: f64,
 ) -> SrsCardRecord {
     let mut next = card.clone();
     let state = CardState::from_i32(card.state);
@@ -107,11 +114,11 @@ pub fn schedule_review(
                 ReviewRating::Again => (s, d, CardState::Learning, 0, 60),
                 ReviewRating::Hard => (s, d, CardState::Learning, 0, 600),
                 ReviewRating::Good => {
-                    let days = next_interval(s).max(1);
+                    let days = next_interval_with_retention(s, request_retention).max(1);
                     (s, d, CardState::Review, days, days as i64 * 86_400)
                 }
                 ReviewRating::Easy => {
-                    let days = next_interval(s).max(4);
+                    let days = next_interval_with_retention(s, request_retention).max(4);
                     (s, d, CardState::Review, days, days as i64 * 86_400)
                 }
             }
@@ -139,8 +146,8 @@ pub fn schedule_review(
                 ReviewRating::Again => (s, d, state, 0, 60),
                 ReviewRating::Hard => (s, d, state, 0, 600),
                 ReviewRating::Good | ReviewRating::Easy => {
-                    let days =
-                        next_interval(s).max(if rating == ReviewRating::Easy { 3 } else { 1 });
+                    let days = next_interval_with_retention(s, request_retention)
+                        .max(if rating == ReviewRating::Easy { 3 } else { 1 });
                     (s, d, CardState::Review, days, days as i64 * 86_400)
                 }
             }
@@ -155,7 +162,6 @@ pub fn schedule_review(
             let r = retrievability(elapsed_days_f, prior_s);
             let d = next_difficulty(prior_d, rating);
             if rating == ReviewRating::Again {
-                // FSRS v5 uses pre-update difficulty `prior_d` for stability transitions.
                 let s = forget_stability(prior_d, prior_s, r);
                 (s, d, CardState::Relearning, 0, 300)
             } else {
@@ -164,7 +170,7 @@ pub fn schedule_review(
                 } else {
                     recall_stability(prior_d, prior_s, r, rating)
                 };
-                let mut days = next_interval(s);
+                let mut days = next_interval_with_retention(s, request_retention);
                 if rating == ReviewRating::Hard {
                     days = days.clamp(1, MAX_INTERVAL_DAYS);
                 } else if rating == ReviewRating::Good {
@@ -197,6 +203,16 @@ pub fn schedule_review(
     next
 }
 
+/// Apply one FSRS v5 review using the default 0.90 target retention.
+pub fn schedule_review(
+    card: &SrsCardRecord,
+    rating: ReviewRating,
+    now_sec: i64,
+    now_ms: i64,
+) -> SrsCardRecord {
+    schedule_review_with_retention(card, rating, now_sec, now_ms, REQUEST_RETENTION)
+}
+
 pub fn format_interval_vi(due_offset_sec: i64) -> String {
     if due_offset_sec < 3600 {
         let mins = (due_offset_sec / 60).max(1);
@@ -217,12 +233,40 @@ pub fn format_interval_vi(due_offset_sec: i64) -> String {
     }
 }
 
-pub fn preview_schedule(card: &SrsCardRecord, now_sec: i64) -> SchedulePreview {
+pub fn preview_schedule_with_retention(
+    card: &SrsCardRecord,
+    now_sec: i64,
+    request_retention: f64,
+) -> SchedulePreview {
     let now_ms = now_sec.saturating_mul(1000);
-    let a = schedule_review(card, ReviewRating::Again, now_sec, now_ms);
-    let h = schedule_review(card, ReviewRating::Hard, now_sec, now_ms);
-    let g = schedule_review(card, ReviewRating::Good, now_sec, now_ms);
-    let e = schedule_review(card, ReviewRating::Easy, now_sec, now_ms);
+    let a = schedule_review_with_retention(
+        card,
+        ReviewRating::Again,
+        now_sec,
+        now_ms,
+        request_retention,
+    );
+    let h = schedule_review_with_retention(
+        card,
+        ReviewRating::Hard,
+        now_sec,
+        now_ms,
+        request_retention,
+    );
+    let g = schedule_review_with_retention(
+        card,
+        ReviewRating::Good,
+        now_sec,
+        now_ms,
+        request_retention,
+    );
+    let e = schedule_review_with_retention(
+        card,
+        ReviewRating::Easy,
+        now_sec,
+        now_ms,
+        request_retention,
+    );
 
     SchedulePreview {
         again_label: format_interval_vi(a.due_at - now_sec),
@@ -234,4 +278,8 @@ pub fn preview_schedule(card: &SrsCardRecord, now_sec: i64) -> SchedulePreview {
         good_days: g.scheduled_days,
         easy_days: e.scheduled_days,
     }
+}
+
+pub fn preview_schedule(card: &SrsCardRecord, now_sec: i64) -> SchedulePreview {
+    preview_schedule_with_retention(card, now_sec, REQUEST_RETENTION)
 }

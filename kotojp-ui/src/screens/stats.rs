@@ -1,8 +1,8 @@
 use crate::app::KotoAppView;
 use crate::assets::{FONT_JP_FAMILY, FONT_UI_FAMILY, icons};
 use crate::components::{
-    ButtonVariant, koto_badge, koto_button, koto_card, koto_chip, koto_heatmap_30d,
-    koto_progress_bar, koto_soft_card,
+    ButtonVariant, koto_badge, koto_button, koto_card, koto_chip, koto_forecast_14d,
+    koto_heatmap_30d, koto_maturity_bar, koto_progress_bar, koto_qr_matrix, koto_soft_card,
 };
 use crate::state::UpdatePhase;
 use crate::theme::KotoTheme;
@@ -174,6 +174,36 @@ pub fn render_stats(
                 )
                 .child(koto_heatmap_30d(&app.state.stats.heatmap_30d, theme)),
         )
+        .child(
+            koto_card(theme)
+                .flex()
+                .flex_col()
+                .gap(px(10.0))
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(16.0))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(theme.text_primary)
+                        .child("Dự báo ôn tập 14 ngày tới"),
+                )
+                .child(koto_forecast_14d(&app.state.forecast_14d, theme)),
+        )
+        .child(
+            koto_card(theme)
+                .flex()
+                .flex_col()
+                .gap(px(10.0))
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(16.0))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(theme.text_primary)
+                        .child("Độ chín thẻ học (Card Maturity)"),
+                )
+                .child(koto_maturity_bar(&app.state.maturity, theme)),
+        )
         .child(leech_card);
 
     // RIGHT COLUMN: Study Settings + Backup/Restore (.kotojp) + Update Card
@@ -252,6 +282,133 @@ pub fn render_stats(
                         cx.notify();
                     })),
                 ),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(13.0))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(theme.text_secondary)
+                        .child("Tỉ lệ ghi nhớ mục tiêu (FSRS)"),
+                )
+                .child(
+                    div().flex().flex_row().flex_wrap().gap(px(8.0)).children(
+                        [
+                            (0.85, "85% · Nhẹ"),
+                            (0.90, "90% · Chuẩn"),
+                            (0.95, "95% · Chặt"),
+                        ]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, (val, lbl))| {
+                            let sel = (app.state.fsrs_retention - val).abs() < 0.01;
+                            koto_chip(("stats-ret", i), None, lbl, sel, theme).on_click(
+                                cx.listener(move |this, _, _, cx| {
+                                    this.state.set_fsrs_retention(val);
+                                    cx.notify();
+                                }),
+                            )
+                        }),
+                    ),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(13.0))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(theme.text_secondary)
+                        .child("Số thẻ mới mỗi phiên"),
+                )
+                .child(div().flex().flex_row().flex_wrap().gap(px(8.0)).children(
+                    [10, 20, 30].into_iter().map(|n| {
+                        koto_chip(
+                            ("stats-new-cap", n as usize),
+                            None,
+                            format!("{n} thẻ mới"),
+                            app.state.new_cards_per_day == n,
+                            theme,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.state.set_new_cards_per_day(n);
+                            cx.notify();
+                        }))
+                    }),
+                )),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(13.5))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(theme.text_primary)
+                        .child("Tự phát âm khi lật thẻ"),
+                )
+                .child(
+                    koto_chip(
+                        "stats-toggle-autospeak",
+                        None,
+                        if app.state.auto_speak_on_flip {
+                            "Đang bật"
+                        } else {
+                            "Đang tắt"
+                        },
+                        app.state.auto_speak_on_flip,
+                        theme,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.state.toggle_auto_speak_on_flip();
+                        cx.notify();
+                    })),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .font_family(FONT_UI_FAMILY)
+                        .text_size(px(13.5))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(theme.text_primary)
+                        .child("Phím tắt toàn cục Ctrl+Shift+J"),
+                )
+                .child(
+                    koto_chip(
+                        "stats-toggle-hotkey",
+                        None,
+                        if app.state.global_hotkey_enabled {
+                            "Đang bật"
+                        } else {
+                            "Đang tắt"
+                        },
+                        app.state.global_hotkey_enabled,
+                        theme,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.state.toggle_global_hotkey(this.platform.as_ref());
+                        cx.notify();
+                    })),
+                ),
         );
 
     let mut backup_card = koto_card(theme)
@@ -281,6 +438,32 @@ pub fn render_stats(
                 .gap(px(8.0))
                 .child(
                     koto_button(
+                        "stats-qr-sync",
+                        Some(icons::QR_CODE),
+                        if app.state.lan_sync_session.is_some() {
+                            "Tắt mã QR"
+                        } else {
+                            "Đồng bộ QR với điện thoại"
+                        },
+                        ButtonVariant::Primary,
+                        36.0,
+                        theme,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if this.state.lan_sync_session.is_some() {
+                            this.platform.stop_lan_sync();
+                            this.state.lan_sync_session = None;
+                            this.state.lan_sync_status.clear();
+                        } else {
+                            this.state.lan_sync_is_error = false;
+                            this.state.lan_sync_status = "Đang khởi tạo máy chủ đồng bộ nội bộ...".into();
+                            this.platform.start_lan_sync(this.state.core.clone());
+                        }
+                        cx.notify();
+                    })),
+                )
+                .child(
+                    koto_button(
                         "stats-backup-export",
                         Some(icons::DOWNLOAD),
                         "Xuất sao lưu",
@@ -308,6 +491,81 @@ pub fn render_stats(
                     })),
                 ),
         );
+    if let Some(sess) = app.state.lan_sync_session.clone() {
+        let cell_px = if sess.qr_size > 40 { 3.5 } else { 4.5 };
+        backup_card = backup_card.child(
+            koto_soft_card(theme.surface_var, theme.primary)
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap(px(14.0))
+                .child(koto_qr_matrix(&sess.qr_modules, sess.qr_size, cell_px))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(180.0))
+                        .flex()
+                        .flex_col()
+                        .gap(px(5.0))
+                        .child(
+                            div()
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(13.5))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child("Quét bằng KotoJP trên điện thoại"),
+                        )
+                        .child(
+                            div()
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(12.5))
+                                .text_color(theme.text_secondary)
+                                .child(format!(
+                                    "Địa chỉ LAN: {}:{}",
+                                    sess.ips.first().map(|s| s.as_str()).unwrap_or("—"),
+                                    sess.port
+                                )),
+                        )
+                        .child(
+                            div()
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(12.5))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(theme.primary)
+                                .child(format!("Mã PIN: {}", sess.pin)),
+                        )
+                        .child(
+                            div()
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(10.5))
+                                .text_color(theme.text_muted)
+                                .child(format!("Khóa: {}", sess.key_b64)),
+                        )
+                        .child(
+                            div()
+                                .font_family(FONT_UI_FAMILY)
+                                .text_size(px(11.0))
+                                .text_color(theme.text_muted)
+                                .child("Mã hóa đầu-cuối AES-256-GCM · Tự đóng sau 3 phút"),
+                        ),
+                ),
+        );
+    }
+    if !app.state.lan_sync_status.is_empty() {
+        backup_card = backup_card.child(
+            div()
+                .font_family(FONT_UI_FAMILY)
+                .text_size(px(12.5))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(if app.state.lan_sync_is_error {
+                    theme.again
+                } else {
+                    theme.good
+                })
+                .child(app.state.lan_sync_status.clone()),
+        );
+    }
     if !app.state.backup_status.is_empty() {
         backup_card = backup_card.child(
             div()

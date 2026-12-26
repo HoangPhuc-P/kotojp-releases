@@ -150,3 +150,92 @@ pub struct BackupImportResult {
     pub logs_added: i32,
     pub settings_updated: i32,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct DictEntry {
+    pub id: String,
+    pub kanji: String,
+    pub hiragana: String,
+    pub romaji: String,
+    pub hanviet: String,
+    pub meaning_vi: String,
+    pub meaning_en: String,
+    pub word_type: String,
+    pub pos_tags: String,
+    pub level: String,
+    pub pitch_accent: i32,
+    pub gairaigo_origin: String,
+    pub example_jp: String,
+    pub example_vi: String,
+    pub vocab_id: Option<String>,
+    pub is_in_srs: bool,
+    pub freq_rank: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct DeinflectionMatch {
+    pub surface: String,
+    pub base_form: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct QuickLookupResult {
+    pub query: String,
+    pub deinflections: Vec<DeinflectionMatch>,
+    pub entries: Vec<DictEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct KanjiInfo {
+    pub character: String,
+    pub hanviet: String,
+    pub on_readings: String,
+    pub kun_readings: String,
+    pub meaning_vi: String,
+    pub meaning_en: String,
+    pub radical: String,
+    pub stroke_count: i32,
+    pub jlpt: String,
+    pub grade: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ConjugationRow {
+    pub form_name: String,
+    pub japanese: String,
+    pub reading: String,
+    pub romaji: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct MaturityStats {
+    pub new_count: i32,
+    pub learning_count: i32,
+    pub young_count: i32,
+    pub mature_count: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct CustomVocabRecord {
+    pub id: String,
+    pub kanji: String,
+    pub hiragana: String,
+    pub romaji: String,
+    pub hanviet: String,
+    pub meaning: String,
+    pub word_type: String,
+    pub level: String,
+    pub example_jp: String,
+    pub example_vi: String,
+    pub note: String,
+    pub updated_at: i64,
+    pub deleted: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct UserNoteRecord {
+    pub vocab_id: String,
+    pub note: String,
+    pub updated_at: i64,
+}
