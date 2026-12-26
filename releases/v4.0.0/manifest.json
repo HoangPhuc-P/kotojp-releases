@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "app": "KotoJP",
+  "repo": "HoangPhuc-P/kotojp-releases",
+  "version": "4.0.0",
+  "tag": "v4.0.0",
+  "published_at": "2026-12-26T09:30:54Z",
+  "release_notes": "### Added\n- **Unified Full-Color Brand Icon (PC Inside/Outside ↔ Android):** Removed mismatched translucent sheen and aligned Torii + Sakura geometry (`1.35x` optical zoom matching Android Adaptive Icon crop) across `shared-design/app-icon.svg`, `apppc-rs/icons/icon.ico`, `shared-design/icons/app-icon.png` (rendered natively via `gpui::img` in PC TitleBar), and `appandroid-kt/.../drawable/ic_brand_badge.xml` (TopAppBar). Added Win32 `SetCurrentProcessExplicitAppUserModelID(\"vn.kotojp.desktop\")`, `EnumThreadWindows`, `WM_SETICON` (`ICON_SMALL`/`ICON_BIG`/`ICON_SMALL2`), and `SetClassLongPtrW` (`GCLP_HICON`/`GCLP_HICONSM`) with delayed post-frame binding.\n- **1-Tap Offline QR Code LAN Sync (2-Way, AES-256-GCM):** Added `kotojp-core/src/sync.rs` (gzip + AES-256-GCM with AAD), `apppc-rs/src/lan_sync.rs` (ephemeral Tokio HTTP LAN host + `qrcode` matrix + 3-minute timeout), native GPUI QR renderer (`koto_qr_matrix`), Android CameraX + ZXing pure-offline QR scanner (`QrScannerSheet.kt`), and `LanSyncClient.kt` (RFC1918 private-IP enforcement + multi-IP fallback + manual entry tab). Syncs FSRS cards, review logs, favorites, settings, mined custom words, and personal notes in `<1s`.\n- **Extended 100% Offline Dictionary (23,000 Words + 2,136 Jōyō Kanji):** Added reproducible `scripts/build-dictionary-pack.py` generating `data/dict_core.json.gz` (1.23 MB: 807 curated N3 + 22,193 JMdict Common words with 17,182 Kanjium pitch accents & 577 Gairaigo origins) and `data/kanji_joyo.json.gz` (91 KB: 2,136 Jōyō Kanji with 1,900 Hán Việt readings, On/Kun, radicals, strokes, JLPT).\n- **Latin Lookup, Live Romaji IME, Deinflection & Conjugation Engine:** Added `romaji.rs`, `deinflect.rs`, and `conjugate.rs` supporting Romaji, accent-stripped Vietnamese, English, Gairaigo loanword origin, recursive verb/adjective deinflection (e.g. `tabenakatta` → `食べる`), and 10-form conjugation tables with per-row TTS.\n- **Quick Dictionary 2.0 (PC & Android):** Upgraded PC Spotlight into a 2-pane live dictionary popup (deinflection banner, history, Pitch Accent contour, Kanji breakdown, `+ Thêm vào SRS`) plus zero-polling Win32 global hotkey `Ctrl+Shift+J` reading short clipboard text. Added Android `QuickLookupActivity` (`ACTION_PROCESS_TEXT` \"Tra KotoJP\" & `ACTION_SEND`) and TopAppBar quick-search button.\n- **Active Recall Typing Mode, Mine-to-SRS, Personal Notes & SRS Forecast:** Added 3rd Practice mode (**Gõ đáp án** with live Romaji→Hiragana conversion into FSRS v5), `lesson = 0` (\"Từ của tôi\") mining, QR-synced personal notes, 14-day SRS Review Forecast chart, Card Maturity stacked bar, FSRS retention target (`85% / 90% / 95%`), new cards/day cap, and auto-speak toggle.\n- **6 New Unified UI Icons:** Added `qr-code`, `keyboard`, `history`, `plus`, `edit`, and `kanji` across `shared-design/icons/*.svg` and Android VectorDrawables (`32` total).\n\n---",
+  "windows": {
+    "filename": "KotoJP-windows-x64.zip",
+    "size": 20091202,
+    "sha256": "53a73130a429508b5c377a4581f9de8b97e7150c7a66b6a5fcdd78e768387d5a",
+    "download_url": "https://github.com/HoangPhuc-P/kotojp-releases/releases/download/v4.0.0/KotoJP-windows-x64.zip",
+    "min_os": "Windows 10 x64"
+  },
+  "android": {
+    "filename": "KotoJP-android.apk",
+    "version_code": 13,
+    "size": 13017026,
+    "sha256": "e84630dc2761500aae320ae0746d688e800dfd2f3dd60b8a99311a47bd8903b7",
+    "download_url": "https://github.com/HoangPhuc-P/kotojp-releases/releases/download/v4.0.0/KotoJP-android.apk",
+    "min_sdk": 26,
+    "supported_abis": [
+      "arm64-v8a",
+      "x86_64"
+    ]
+  }
+}
